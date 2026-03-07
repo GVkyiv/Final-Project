@@ -51,22 +51,28 @@ class DashboardView(ttk.Frame):
         self.bottom.grid(row=2, column=0, sticky="nsew")
         self.bottom.columnconfigure(0, weight=1)
         self.bottom.columnconfigure(1, weight=1)
-        self.bottom.columnconfigure(2, weight=1)
         self.bottom.rowconfigure(0, weight=1)
+        self.bottom.rowconfigure(1, weight=1)
 
         self.birthdays_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.birthdays_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        self.birthdays_tree = ttk.Treeview(self.birthdays_frame, columns=("name", "date", "days"), show="headings", height=8)
+        self.birthdays_frame.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 8))
+        self.birthdays_tree = ttk.Treeview(
+            self.birthdays_frame,
+            columns=("first_name", "last_name", "phone", "birthday", "days"),
+            show="headings",
+            height=8,
+        )
         self.birthdays_tree.pack(fill="both", expand=True)
+        self.birthdays_tree.bind("<Double-1>", self._open_birthday_contact)
 
         self.pinned_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.pinned_frame.grid(row=0, column=1, sticky="nsew", padx=(0, 8))
+        self.pinned_frame.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
         self.pinned_tree = ttk.Treeview(self.pinned_frame, columns=("title", "updated"), show="headings", height=8)
         self.pinned_tree.pack(fill="both", expand=True)
         self.pinned_tree.bind("<Double-1>", self._open_pinned_note)
 
         self.recent_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.recent_frame.grid(row=0, column=2, sticky="nsew")
+        self.recent_frame.grid(row=1, column=1, sticky="nsew")
         self.recent_tree = ttk.Treeview(self.recent_frame, columns=("type", "title", "updated"), show="headings", height=8)
         self.recent_tree.pack(fill="both", expand=True)
         self.recent_tree.bind("<Double-1>", self._open_recent_record)
@@ -85,8 +91,10 @@ class DashboardView(ttk.Frame):
             label.configure(text=t(key))
 
         self.birthdays_frame.configure(text=t("upcoming_birthdays"))
-        self.birthdays_tree.heading("name", text=t("name"))
-        self.birthdays_tree.heading("date", text=t("next_birthday"))
+        self.birthdays_tree.heading("first_name", text=t("first_name"))
+        self.birthdays_tree.heading("last_name", text=t("last_name"))
+        self.birthdays_tree.heading("phone", text=t("phone"))
+        self.birthdays_tree.heading("birthday", text=t("next_birthday"))
         self.birthdays_tree.heading("days", text=t("days_left"))
 
         self.pinned_frame.configure(text=t("pinned_notes_count"))
@@ -109,7 +117,13 @@ class DashboardView(ttk.Frame):
             self.birthdays_tree.insert(
                 "",
                 "end",
-                values=(contact.name, item["next_birthday"], item["days_left"]),
+                values=(
+                    contact.first_name,
+                    contact.last_name,
+                    self.app.service.get_contact_phone_display(contact),
+                    item["next_birthday"],
+                    item["days_left"],
+                ),
                 tags=(str(contact.id),),
             )
 
@@ -142,6 +156,15 @@ class DashboardView(ttk.Frame):
             dialogs.show_info(self.app.t("info"), f"{self.app.t('backup_created')} {backup}")
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
+
+    def _open_birthday_contact(self, _event=None) -> None:
+        selected = self.birthdays_tree.selection()
+        if not selected:
+            return
+        tags = self.birthdays_tree.item(selected[0], "tags")
+        if not tags:
+            return
+        self.app.open_contact(int(tags[0]))
 
     def _open_pinned_note(self, _event) -> None:
         selected = self.pinned_tree.selection()

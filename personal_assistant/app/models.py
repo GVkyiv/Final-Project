@@ -1,16 +1,38 @@
 ﻿from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
-from .utils import ensure_list_of_strings, normalize_tags, now_iso, text_or_none, to_bool
+from .utils import ensure_list_of_strings, normalize_birthday, normalize_tags, now_iso, text_or_none, to_bool
+
+
+def _split_legacy_phone(raw_phone: str) -> Tuple[str, str]:
+    prepared = str(raw_phone or "").strip()
+    if not prepared:
+        return "", ""
+
+    match = re.match(r"^(\+\d{1,4})(?:[\s\-]+)(.*)$", prepared)
+    if match:
+        code = match.group(1).strip()
+        number_raw = match.group(2).strip()
+    else:
+        code = ""
+        number_raw = prepared
+
+    normalized_number = re.sub(r"[^0-9]", "", number_raw)
+    return code, normalized_number
 
 
 @dataclass
 class Contact:
     id: int
-    name: str
-    phones: List[str] = field(default_factory=list)
+    first_name: str
+    nickname: str = ""
+    last_name: str = ""
+    country: str = ""
+    country_phone_code: str = ""
+    phone_number: str = ""
     email: str | None = None
     address: str | None = None
     birthday: str | None = None
@@ -19,16 +41,91 @@ class Contact:
     created_at: str = field(default_factory=now_iso)
     updated_at: str = field(default_factory=now_iso)
 
+    @property
+    def display_name(self) -> str:
+        parts = [self.first_name.strip(), self.nickname.strip(), self.last_name.strip()]
+        return " ".join(part for part in parts if part)
+
+    @property
+    def formatted_phone(self) -> str:
+        code = self.country_phone_code.strip()
+        number = self.phone_number.strip()
+        if code and number:
+            return f"{code} {number}"
+        return code or number
+
+    # Legacy compatibility for old code paths that still reference contact.name / contact.phones.
+    @property
+    def name(self) -> str:
+        return self.display_name or self.first_name
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.first_name = str(value or "").strip()
+
+    @property
+    def phones(self) -> List[str]:
+        return [self.formatted_phone] if self.formatted_phone else []
+
+    @phones.setter
+    def phones(self, values: List[str]) -> None:
+        if not values:
+            self.country_phone_code = ""
+            self.phone_number = ""
+            return
+        code, number = _split_legacy_phone(values[0])
+        self.country_phone_code = code
+        self.phone_number = number
+
     @classmethod
     def from_dict(cls, raw: Dict[str, object], fallback_id: int) -> "Contact":
         created_at = str(raw.get("created_at") or now_iso())
+
+        first_name = text_or_none(raw.get("first_name"))
+        if not first_name:
+            first_name = text_or_none(raw.get("name")) or f"Contact {fallback_id}"
+
+        nickname = text_or_none(raw.get("nickname")) or ""
+        last_name = text_or_none(raw.get("last_name")) or ""
+        country = text_or_none(raw.get("country")) or ""
+        country_phone_code = text_or_none(raw.get("country_phone_code")) or ""
+        phone_number = text_or_none(raw.get("phone_number")) or ""
+
+        if not phone_number:
+            legacy_phones = ensure_list_of_strings(raw.get("phones"))
+            legacy_single_phone = text_or_none(raw.get("phone"))
+            if legacy_single_phone:
+                legacy_phones.append(legacy_single_phone)
+
+            if legacy_phones:
+                code, number = _split_legacy_phone(legacy_phones[0])
+                if not country_phone_code:
+                    country_phone_code = code
+                phone_number = number
+
+        if phone_number.startswith("+") and not country_phone_code:
+            code, number = _split_legacy_phone(phone_number)
+            if code:
+                country_phone_code = code
+                phone_number = number
+
+        birthday_raw = text_or_none(raw.get("birthday"))
+        try:
+            birthday = normalize_birthday(birthday_raw)
+        except ValueError:
+            birthday = None
+
         return cls(
             id=int(raw.get("id") or fallback_id),
-            name=str(raw.get("name") or "").strip() or f"Contact {fallback_id}",
-            phones=ensure_list_of_strings(raw.get("phones")),
+            first_name=first_name,
+            nickname=nickname,
+            last_name=last_name,
+            country=country,
+            country_phone_code=country_phone_code,
+            phone_number=phone_number,
             email=text_or_none(raw.get("email")),
             address=text_or_none(raw.get("address")),
-            birthday=text_or_none(raw.get("birthday")),
+            birthday=birthday,
             comment=str(raw.get("comment") or "").strip(),
             favorite=to_bool(raw.get("favorite"), default=False),
             created_at=created_at,
@@ -141,9 +238,21 @@ class AppData:
 
     def to_raw(self) -> Dict[str, object]:
         return {
-            "schema_version": 2,
-            "contacts": [contact.to_dict() for contact in sorted(self.contacts, key=lambda item: item.name.lower())],
+            "schema_version": 3,
+            "contacts": [
+                contact.to_dict()
+                for contact in sorted(
+                    self.contacts,
+                    key=lambda item: (
+                        item.first_name.lower(),
+                        item.last_name.lower(),
+                        item.nickname.lower(),
+                        item.id,
+                    ),
+                )
+            ],
             "notes": [note.to_dict() for note in sorted(self.notes, key=lambda item: item.id)],
             "next_contact_id": self.next_contact_id,
             "next_note_id": self.next_note_id,
         }
+

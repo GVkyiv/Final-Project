@@ -3,7 +3,6 @@
 import tkinter as tk
 from tkinter import ttk
 
-from personal_assistant.app.utils import split_csv
 from . import dialogs
 
 
@@ -18,8 +17,12 @@ class ContactsView(ttk.Frame):
         self.filter_var = tk.StringVar()
         self.sort_var = tk.StringVar()
 
-        self.name_var = tk.StringVar()
-        self.phones_var = tk.StringVar()
+        self.first_name_var = tk.StringVar()
+        self.nickname_var = tk.StringVar()
+        self.last_name_var = tk.StringVar()
+        self.country_var = tk.StringVar()
+        self.country_phone_code_var = tk.StringVar()
+        self.phone_number_var = tk.StringVar()
         self.email_var = tk.StringVar()
         self.address_var = tk.StringVar()
         self.birthday_var = tk.StringVar()
@@ -29,6 +32,12 @@ class ContactsView(ttk.Frame):
         self.sort_value = "name"
         self._filter_map: dict[str, str] = {}
         self._sort_map: dict[str, str] = {}
+
+        self._country_display_to_internal: dict[str, str] = {}
+        self._country_internal_to_display: dict[str, str] = {}
+
+        self._birthday_updating = False
+        self.birthday_var.trace_add("write", self._on_birthday_text_changed)
 
         self.columnconfigure(0, weight=2)
         self.columnconfigure(1, weight=1)
@@ -63,7 +72,7 @@ class ContactsView(ttk.Frame):
 
         self.tree = ttk.Treeview(
             self,
-            columns=("name", "phones", "email", "birthday", "favorite"),
+            columns=("first_name", "nickname", "last_name", "phone", "email", "country", "birthday", "favorite"),
             show="headings",
             selectmode="browse",
         )
@@ -73,43 +82,64 @@ class ContactsView(ttk.Frame):
         self.form = ttk.LabelFrame(self, padding=10)
         self.form.grid(row=1, column=1, sticky="nsew")
         self.form.columnconfigure(1, weight=1)
-        self.form.rowconfigure(6, weight=1)
+        self.form.rowconfigure(10, weight=1)
 
-        self.name_label = ttk.Label(self.form)
-        self.name_label.grid(row=0, column=0, sticky="w", pady=3)
-        self.name_entry = ttk.Entry(self.form, textvariable=self.name_var)
-        self.name_entry.grid(row=0, column=1, sticky="ew", pady=3)
+        self.first_name_label = ttk.Label(self.form)
+        self.first_name_label.grid(row=0, column=0, sticky="w", pady=3)
+        self.first_name_entry = ttk.Entry(self.form, textvariable=self.first_name_var)
+        self.first_name_entry.grid(row=0, column=1, sticky="ew", pady=3)
 
-        self.phones_label = ttk.Label(self.form)
-        self.phones_label.grid(row=1, column=0, sticky="w", pady=3)
-        self.phones_entry = ttk.Entry(self.form, textvariable=self.phones_var)
-        self.phones_entry.grid(row=1, column=1, sticky="ew", pady=3)
+        self.nickname_label = ttk.Label(self.form)
+        self.nickname_label.grid(row=1, column=0, sticky="w", pady=3)
+        self.nickname_entry = ttk.Entry(self.form, textvariable=self.nickname_var)
+        self.nickname_entry.grid(row=1, column=1, sticky="ew", pady=3)
+
+        self.last_name_label = ttk.Label(self.form)
+        self.last_name_label.grid(row=2, column=0, sticky="w", pady=3)
+        self.last_name_entry = ttk.Entry(self.form, textvariable=self.last_name_var)
+        self.last_name_entry.grid(row=2, column=1, sticky="ew", pady=3)
+
+        self.country_label = ttk.Label(self.form)
+        self.country_label.grid(row=3, column=0, sticky="w", pady=3)
+        self.country_combo = ttk.Combobox(self.form, textvariable=self.country_var, state="readonly")
+        self.country_combo.grid(row=3, column=1, sticky="ew", pady=3)
+        self.country_combo.bind("<<ComboboxSelected>>", self._on_country_changed)
+
+        self.country_phone_code_label = ttk.Label(self.form)
+        self.country_phone_code_label.grid(row=4, column=0, sticky="w", pady=3)
+        self.country_phone_code_entry = ttk.Entry(self.form, textvariable=self.country_phone_code_var)
+        self.country_phone_code_entry.grid(row=4, column=1, sticky="ew", pady=3)
+
+        self.phone_number_label = ttk.Label(self.form)
+        self.phone_number_label.grid(row=5, column=0, sticky="w", pady=3)
+        self.phone_number_entry = ttk.Entry(self.form, textvariable=self.phone_number_var)
+        self.phone_number_entry.grid(row=5, column=1, sticky="ew", pady=3)
 
         self.email_label = ttk.Label(self.form)
-        self.email_label.grid(row=2, column=0, sticky="w", pady=3)
+        self.email_label.grid(row=6, column=0, sticky="w", pady=3)
         self.email_entry = ttk.Entry(self.form, textvariable=self.email_var)
-        self.email_entry.grid(row=2, column=1, sticky="ew", pady=3)
+        self.email_entry.grid(row=6, column=1, sticky="ew", pady=3)
 
         self.address_label = ttk.Label(self.form)
-        self.address_label.grid(row=3, column=0, sticky="w", pady=3)
+        self.address_label.grid(row=7, column=0, sticky="w", pady=3)
         self.address_entry = ttk.Entry(self.form, textvariable=self.address_var)
-        self.address_entry.grid(row=3, column=1, sticky="ew", pady=3)
+        self.address_entry.grid(row=7, column=1, sticky="ew", pady=3)
 
         self.birthday_label = ttk.Label(self.form)
-        self.birthday_label.grid(row=4, column=0, sticky="w", pady=3)
+        self.birthday_label.grid(row=8, column=0, sticky="w", pady=3)
         self.birthday_entry = ttk.Entry(self.form, textvariable=self.birthday_var)
-        self.birthday_entry.grid(row=4, column=1, sticky="ew", pady=3)
+        self.birthday_entry.grid(row=8, column=1, sticky="ew", pady=3)
 
         self.favorite_check = ttk.Checkbutton(self.form, variable=self.favorite_var)
-        self.favorite_check.grid(row=5, column=1, sticky="w", pady=3)
+        self.favorite_check.grid(row=9, column=1, sticky="w", pady=3)
 
         self.comment_label = ttk.Label(self.form)
-        self.comment_label.grid(row=6, column=0, sticky="nw", pady=3)
+        self.comment_label.grid(row=10, column=0, sticky="nw", pady=3)
         self.comment_text = tk.Text(self.form, height=5, wrap="word")
-        self.comment_text.grid(row=6, column=1, sticky="nsew", pady=3)
+        self.comment_text.grid(row=10, column=1, sticky="nsew", pady=3)
 
         self.button_row = ttk.Frame(self.form)
-        self.button_row.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.button_row.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         self.add_button = ttk.Button(self.button_row, command=self.add_contact)
         self.add_button.grid(row=0, column=0, padx=2, pady=2)
@@ -128,6 +158,50 @@ class ContactsView(ttk.Frame):
 
         self.apply_translations()
 
+    def _current_language(self) -> str:
+        return self.app.i18n.language if hasattr(self.app, "i18n") else self.app.service.settings.language
+
+    def _refresh_country_combo(self) -> None:
+        language = self._current_language()
+        current_internal = self.app.service.country_from_display(self.country_var.get())
+
+        display_values = self.app.service.list_countries(language=language)
+        self._country_display_to_internal.clear()
+        self._country_internal_to_display.clear()
+
+        for display_name in display_values:
+            internal = self.app.service.country_from_display(display_name)
+            self._country_display_to_internal[display_name] = internal
+            self._country_internal_to_display[internal] = display_name
+
+        self.country_combo["values"] = display_values
+
+        if current_internal:
+            self.country_var.set(self._country_internal_to_display.get(current_internal, current_internal))
+
+    @staticmethod
+    def _format_birthday_input(raw: str) -> str:
+        digits = "".join(ch for ch in str(raw or "") if ch.isdigit())[:8]
+        if not digits:
+            return ""
+        if len(digits) <= 2:
+            return f"{digits}/" if len(digits) == 2 else digits
+        if len(digits) <= 4:
+            body = f"{digits[:2]}/{digits[2:]}"
+            return f"{body}/" if len(digits) == 4 else body
+        return f"{digits[:2]}/{digits[2:4]}/{digits[4:]}"
+
+    def _on_birthday_text_changed(self, *_args) -> None:
+        if self._birthday_updating:
+            return
+        current = self.birthday_var.get()
+        formatted = self._format_birthday_input(current)
+        if formatted == current:
+            return
+        self._birthday_updating = True
+        self.birthday_var.set(formatted)
+        self._birthday_updating = False
+
     def apply_translations(self) -> None:
         t = self.app.t
         self.query_label.configure(text=t("query"))
@@ -136,18 +210,25 @@ class ContactsView(ttk.Frame):
         self.search_button.configure(text=t("search"))
         self.reset_button.configure(text=t("reset"))
 
-        self.tree.heading("name", text=t("name"))
-        self.tree.heading("phones", text=t("phones"))
+        self.tree.heading("first_name", text=t("first_name"))
+        self.tree.heading("nickname", text=t("nickname"))
+        self.tree.heading("last_name", text=t("last_name"))
+        self.tree.heading("phone", text=t("phone"))
         self.tree.heading("email", text=t("email"))
+        self.tree.heading("country", text=t("country"))
         self.tree.heading("birthday", text=t("birthday"))
         self.tree.heading("favorite", text=t("favorite"))
 
         self.form.configure(text=t("contacts"))
-        self.name_label.configure(text=t("name"))
-        self.phones_label.configure(text=f"{t('phones')} (csv)")
+        self.first_name_label.configure(text=t("first_name"))
+        self.nickname_label.configure(text=t("nickname"))
+        self.last_name_label.configure(text=t("last_name"))
+        self.country_label.configure(text=t("country"))
+        self.country_phone_code_label.configure(text=t("country_phone_code"))
+        self.phone_number_label.configure(text=t("phone_number"))
         self.email_label.configure(text=t("email"))
         self.address_label.configure(text=t("address"))
-        self.birthday_label.configure(text=f"{t('birthday')} (YYYY-MM-DD)")
+        self.birthday_label.configure(text=t("birthday_hint"))
         self.favorite_check.configure(text=t("favorite"))
         self.comment_label.configure(text=t("comment"))
 
@@ -158,6 +239,8 @@ class ContactsView(ttk.Frame):
         self.copy_email_button.configure(text=t("copy_email"))
         self.toggle_favorite_button.configure(text=t("toggle_favorite"))
         self.clear_button.configure(text=t("clear"))
+
+        self._refresh_country_combo()
 
         filter_options = [
             ("all", t("filter_all")),
@@ -186,6 +269,7 @@ class ContactsView(ttk.Frame):
             sort_by=self.sort_value,
         )
 
+        language = self._current_language()
         selected = self.selected_contact_id
         self.visible_ids.clear()
         self.tree.delete(*self.tree.get_children())
@@ -195,9 +279,12 @@ class ContactsView(ttk.Frame):
                 "",
                 "end",
                 values=(
-                    contact.name,
-                    ", ".join(contact.phones),
+                    contact.first_name,
+                    contact.nickname,
+                    contact.last_name,
+                    self.app.service.get_contact_phone_display(contact),
                     contact.email or "",
+                    self.app.service.country_to_display(contact.country, language),
                     contact.birthday or "",
                     "*" if contact.favorite else "",
                 ),
@@ -214,6 +301,16 @@ class ContactsView(ttk.Frame):
     def _on_sort_changed(self) -> None:
         self.sort_value = self._sort_map.get(self.sort_var.get(), "name")
         self.refresh()
+
+    def _on_country_changed(self, _event=None) -> None:
+        country_display = self.country_var.get().strip()
+        if not country_display:
+            return
+        country_internal = self._country_display_to_internal.get(
+            country_display,
+            self.app.service.country_from_display(country_display),
+        )
+        self.country_phone_code_var.set(self.app.service.get_country_phone_code(country_internal))
 
     def _reset_filters(self) -> None:
         self.query_var.set("")
@@ -234,8 +331,20 @@ class ContactsView(ttk.Frame):
 
     def _fill_form(self, contact_id: int) -> None:
         contact = self.app.service.get_contact(contact_id)
-        self.name_var.set(contact.name)
-        self.phones_var.set(", ".join(contact.phones))
+        language = self._current_language()
+
+        self.first_name_var.set(contact.first_name)
+        self.nickname_var.set(contact.nickname)
+        self.last_name_var.set(contact.last_name)
+
+        country_display = self._country_internal_to_display.get(
+            contact.country,
+            self.app.service.country_to_display(contact.country, language),
+        )
+        self.country_var.set(country_display)
+
+        self.country_phone_code_var.set(contact.country_phone_code)
+        self.phone_number_var.set(contact.phone_number)
         self.email_var.set(contact.email or "")
         self.address_var.set(contact.address or "")
         self.birthday_var.set(contact.birthday or "")
@@ -245,8 +354,12 @@ class ContactsView(ttk.Frame):
 
     def clear_form(self) -> None:
         self.selected_contact_id = None
-        self.name_var.set("")
-        self.phones_var.set("")
+        self.first_name_var.set("")
+        self.nickname_var.set("")
+        self.last_name_var.set("")
+        self.country_var.set("")
+        self.country_phone_code_var.set("")
+        self.phone_number_var.set("")
         self.email_var.set("")
         self.address_var.set("")
         self.birthday_var.set("")
@@ -254,9 +367,24 @@ class ContactsView(ttk.Frame):
         self.comment_text.delete("1.0", tk.END)
 
     def _collect_form(self) -> dict:
+        country_display = self.country_var.get().strip()
+        country_internal = self._country_display_to_internal.get(
+            country_display,
+            self.app.service.country_from_display(country_display),
+        )
+
+        code = self.country_phone_code_var.get().strip()
+        if country_internal and not code:
+            code = self.app.service.get_country_phone_code(country_internal)
+            self.country_phone_code_var.set(code)
+
         return {
-            "name": self.name_var.get().strip(),
-            "phones": split_csv(self.phones_var.get()),
+            "first_name": self.first_name_var.get().strip(),
+            "nickname": self.nickname_var.get().strip(),
+            "last_name": self.last_name_var.get().strip(),
+            "country": country_internal,
+            "country_phone_code": code,
+            "phone_number": self.phone_number_var.get().strip(),
             "email": self.email_var.get().strip() or None,
             "address": self.address_var.get().strip() or None,
             "birthday": self.birthday_var.get().strip() or None,
@@ -264,13 +392,27 @@ class ContactsView(ttk.Frame):
             "favorite": self.favorite_var.get(),
         }
 
+    def _localize_error(self, text: str) -> str:
+        message = text.strip()
+        if message == "First name is required.":
+            return self.app.t("error_first_name_required")
+        if message.startswith("Invalid birthday format") or message.startswith("Invalid birthday value"):
+            return self.app.t("error_birthday_format")
+        if message.startswith("Invalid country phone code"):
+            return self.app.t("error_country_phone_code")
+        if message.startswith("Invalid phone number") or message.startswith("Phone number should contain"):
+            return self.app.t("error_phone_number")
+        return message
+
     def add_contact(self) -> None:
         try:
             payload = self._collect_form()
             contact = self.app.service.add_contact(**payload)
             self.refresh()
             self.select_contact(contact.id)
-            self.app.notify_status(f"{self.app.t('add_contact')}: {contact.name}")
+            self.app.notify_status(f"{self.app.t('add_contact')}: {self.app.service.get_contact_display_name(contact)}")
+        except ValueError as exc:  # pragma: no cover - GUI runtime
+            dialogs.show_error(self.app.t("error"), self._localize_error(str(exc)))
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
 
@@ -283,7 +425,9 @@ class ContactsView(ttk.Frame):
             contact = self.app.service.update_contact(contact_id=self.selected_contact_id, **payload)
             self.refresh()
             self.select_contact(contact.id)
-            self.app.notify_status(f"{self.app.t('update_contact')}: {contact.name}")
+            self.app.notify_status(f"{self.app.t('update_contact')}: {self.app.service.get_contact_display_name(contact)}")
+        except ValueError as exc:  # pragma: no cover - GUI runtime
+            dialogs.show_error(self.app.t("error"), self._localize_error(str(exc)))
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
 
@@ -305,10 +449,11 @@ class ContactsView(ttk.Frame):
             dialogs.show_info(self.app.t("info"), self.app.t("select_contact_first"))
             return
         contact = self.app.service.get_contact(self.selected_contact_id)
-        if not contact.phones:
+        phone = self.app.service.get_contact_phone_display(contact)
+        if not phone:
             return
         self.clipboard_clear()
-        self.clipboard_append(contact.phones[0])
+        self.clipboard_append(phone)
         self.app.notify_status(self.app.t("copied_to_clipboard"))
 
     def copy_email(self) -> None:

@@ -81,9 +81,10 @@ class AssistantCLI(cmd.Cmd):
     @staticmethod
     def _format_contact(contact: Contact) -> str:
         return (
-            f"ID: {contact.id} | Name: {contact.name} | "
-            f"Phones: {', '.join(contact.phones) if contact.phones else '-'} | "
-            f"Email: {contact.email or '-'} | Birthday: {contact.birthday or '-'} | "
+            f"ID: {contact.id} | First name: {contact.first_name or '-'} | "
+            f"Nickname: {contact.nickname or '-'} | Last name: {contact.last_name or '-'} | "
+            f"Phone: {contact.formatted_phone or '-'} | Email: {contact.email or '-'} | "
+            f"Country: {contact.country or '-'} | Birthday: {contact.birthday or '-'} | "
             f"Favorite: {'yes' if contact.favorite else 'no'}"
         )
 
@@ -101,9 +102,15 @@ class AssistantCLI(cmd.Cmd):
         print(self.service.get_data_path())
 
     def do_add_contact(self, arg: str) -> None:
-        """add-contact --name "John Doe" [--phone "+123"] [--email x@y.com] [--address "..."] [--birthday YYYY-MM-DD] [--comment "..."] [--favorite]"""
+        """add-contact [--first-name "John"] [--name "John"] [--nickname "Johnny"] [--last-name "Doe"] [--country "Ireland"] [--country-code "+353"] [--phone-number "871234567"] [--phone "+353 871234567"] [--email x@y.com] [--address "..."] [--birthday DD/MM/YYYY] [--comment "..."] [--favorite]"""
         parser = argparse.ArgumentParser(prog="add-contact", add_help=False)
-        parser.add_argument("--name", required=True)
+        parser.add_argument("--first-name")
+        parser.add_argument("--name")  # legacy alias
+        parser.add_argument("--nickname", default="")
+        parser.add_argument("--last-name", default="")
+        parser.add_argument("--country", default="")
+        parser.add_argument("--country-code")
+        parser.add_argument("--phone-number")
         parser.add_argument("--phone", action="append", default=[])
         parser.add_argument("--email")
         parser.add_argument("--address")
@@ -112,8 +119,17 @@ class AssistantCLI(cmd.Cmd):
         parser.add_argument("--favorite", action="store_true")
         try:
             args = self._run_parser(parser, self._split(arg))
+            first_name = (args.first_name or args.name or "").strip()
+            if not first_name:
+                raise ValueError("Provide --first-name (or legacy --name).")
+
             contact = self.service.add_contact(
-                name=args.name,
+                first_name=first_name,
+                nickname=args.nickname,
+                last_name=args.last_name,
+                country=args.country,
+                country_phone_code=args.country_code or "",
+                phone_number=args.phone_number or "",
                 phones=args.phone,
                 email=args.email,
                 address=args.address,
@@ -158,7 +174,7 @@ class AssistantCLI(cmd.Cmd):
             print(f"Error: {exc}")
 
     def do_edit_contact(self, arg: str) -> None:
-        """edit-contact --name "John" [--new-name "..."] [--add-phone "..."] [--remove-phone "..."] [--set-email "..."] [--clear-email] [--set-address "..."] [--clear-address] [--set-birthday YYYY-MM-DD] [--clear-birthday] [--set-comment "..."] [--clear-comment] [--favorite on|off]"""
+        """edit-contact --name "John" [--new-name "..."] [--add-phone "..."] [--remove-phone "..."] [--set-email "..."] [--clear-email] [--set-address "..."] [--clear-address] [--set-birthday DD/MM/YYYY] [--clear-birthday] [--set-comment "..."] [--clear-comment] [--favorite on|off]"""
         parser = argparse.ArgumentParser(prog="edit-contact", add_help=False)
         parser.add_argument("--name", required=True)
         parser.add_argument("--new-name")
@@ -195,7 +211,7 @@ class AssistantCLI(cmd.Cmd):
             print(f"Error: {exc}")
 
     def do_delete_contact(self, arg: str) -> None:
-        """delete-contact --name John Doe"""
+        """delete-contact --name John"""
         parser = argparse.ArgumentParser(prog="delete-contact", add_help=False)
         parser.add_argument("--name", required=True)
         try:
@@ -217,7 +233,7 @@ class AssistantCLI(cmd.Cmd):
                 return
             for idx, row in enumerate(rows, start=1):
                 contact = row["contact"]
-                print(f"{idx}. {contact.name} -> {row['next_birthday']} ({row['days_left']} days)")
+                print(f"{idx}. {self.service.get_contact_display_name(contact)} -> {row['next_birthday']} ({row['days_left']} days)")
         except Exception as exc:
             print(f"Error: {exc}")
 
@@ -394,5 +410,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-

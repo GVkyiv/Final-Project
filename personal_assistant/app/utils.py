@@ -3,7 +3,8 @@
 from datetime import date, datetime
 from typing import Iterable, List, Optional
 
-DATE_FORMAT = "%Y-%m-%d"
+DATE_FORMAT = "%d/%m/%Y"
+LEGACY_DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%d.%m.%Y")
 
 
 def now_iso() -> str:
@@ -12,6 +13,42 @@ def now_iso() -> str:
 
 def parse_date(raw: str) -> date:
     return datetime.strptime(raw, DATE_FORMAT).date()
+
+
+def parse_date_flexible(raw: str) -> date:
+    prepared = str(raw or "").strip()
+    if not prepared:
+        raise ValueError("Date value is empty.")
+
+    for date_format in (DATE_FORMAT, *LEGACY_DATE_FORMATS):
+        try:
+            return datetime.strptime(prepared, date_format).date()
+        except ValueError:
+            pass
+
+    # Legacy files may store ISO date or full ISO datetime.
+    try:
+        return datetime.fromisoformat(prepared).date()
+    except ValueError:
+        pass
+
+    try:
+        return datetime.fromisoformat(prepared.replace("Z", "+00:00")).date()
+    except ValueError as exc:
+        raise ValueError(f"Unsupported date format: {prepared}") from exc
+
+
+def format_date(value: date) -> str:
+    return value.strftime(DATE_FORMAT)
+
+
+def normalize_birthday(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    prepared = str(raw).strip()
+    if not prepared:
+        return None
+    return format_date(parse_date_flexible(prepared))
 
 
 def parse_iso_datetime(raw: str) -> datetime:
@@ -70,7 +107,7 @@ def ensure_list_of_strings(value: object) -> List[str]:
 def next_birthday_date(birthday_raw: Optional[str], today: Optional[date] = None) -> Optional[date]:
     if not birthday_raw:
         return None
-    base = parse_date(birthday_raw)
+    base = parse_date_flexible(birthday_raw)
     current = today or date.today()
     year = current.year
 

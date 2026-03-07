@@ -35,7 +35,11 @@ class SearchView(ttk.Frame):
 
         self.contacts_frame = ttk.LabelFrame(self.bottom, padding=10)
         self.contacts_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        self.contacts_tree = ttk.Treeview(self.contacts_frame, columns=("name", "email", "phones"), show="headings")
+        self.contacts_tree = ttk.Treeview(
+            self.contacts_frame,
+            columns=("first_name", "nickname", "last_name", "phone", "email", "country"),
+            show="headings",
+        )
         self.contacts_tree.pack(fill="both", expand=True)
         self.contacts_tree.bind("<Double-1>", self._open_contact)
 
@@ -53,9 +57,12 @@ class SearchView(ttk.Frame):
         self.search_button.configure(text=t("search"))
 
         self.contacts_frame.configure(text=t("contacts_results"))
-        self.contacts_tree.heading("name", text=t("name"))
+        self.contacts_tree.heading("first_name", text=t("first_name"))
+        self.contacts_tree.heading("nickname", text=t("nickname"))
+        self.contacts_tree.heading("last_name", text=t("last_name"))
+        self.contacts_tree.heading("phone", text=t("phone"))
         self.contacts_tree.heading("email", text=t("email"))
-        self.contacts_tree.heading("phones", text=t("phones"))
+        self.contacts_tree.heading("country", text=t("country"))
 
         self.notes_frame.configure(text=t("notes_results"))
         self.notes_tree.heading("title", text=t("title"))
@@ -85,7 +92,14 @@ class SearchView(ttk.Frame):
             iid = self.contacts_tree.insert(
                 "",
                 "end",
-                values=(contact.name, contact.email or "", ", ".join(contact.phones)),
+                values=(
+                    contact.first_name,
+                    contact.nickname,
+                    contact.last_name,
+                    self.app.service.get_contact_phone_display(contact),
+                    contact.email or "",
+                    self.app.service.country_to_display(contact.country, self.app.i18n.language),
+                ),
             )
             self.contact_ids[iid] = contact.id
 
@@ -112,3 +126,4 @@ class SearchView(ttk.Frame):
         if note_id is None:
             return
         self.app.open_note(note_id)
+

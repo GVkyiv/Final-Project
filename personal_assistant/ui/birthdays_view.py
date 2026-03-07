@@ -26,7 +26,11 @@ class BirthdaysView(ttk.Frame):
         self.search_button = ttk.Button(self.controls, command=self.refresh)
         self.search_button.pack(side="left", padx=4)
 
-        self.tree = ttk.Treeview(self, columns=("name", "date", "days"), show="headings")
+        self.tree = ttk.Treeview(
+            self,
+            columns=("first_name", "last_name", "phone", "email", "birthday", "days"),
+            show="headings",
+        )
         self.tree.grid(row=1, column=0, sticky="nsew")
         self.tree.bind("<Double-1>", self._open_contact)
 
@@ -36,8 +40,11 @@ class BirthdaysView(ttk.Frame):
         t = self.app.t
         self.days_label.configure(text=t("days_ahead"))
         self.search_button.configure(text=t("search"))
-        self.tree.heading("name", text=t("name"))
-        self.tree.heading("date", text=t("next_birthday"))
+        self.tree.heading("first_name", text=t("first_name"))
+        self.tree.heading("last_name", text=t("last_name"))
+        self.tree.heading("phone", text=t("phone"))
+        self.tree.heading("email", text=t("email"))
+        self.tree.heading("birthday", text=t("birthday"))
         self.tree.heading("days", text=t("days_left"))
 
     def refresh(self) -> None:
@@ -52,7 +59,18 @@ class BirthdaysView(ttk.Frame):
         self.tree.delete(*self.tree.get_children())
         for row in rows:
             contact = row["contact"]
-            iid = self.tree.insert("", "end", values=(contact.name, row["next_birthday"], row["days_left"]))
+            iid = self.tree.insert(
+                "",
+                "end",
+                values=(
+                    contact.first_name,
+                    contact.last_name,
+                    self.app.service.get_contact_phone_display(contact),
+                    contact.email or "",
+                    row["next_birthday"],
+                    row["days_left"],
+                ),
+            )
             self.visible_ids[iid] = contact.id
 
     def _open_contact(self, _event=None) -> None:

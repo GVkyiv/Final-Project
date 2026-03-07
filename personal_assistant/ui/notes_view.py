@@ -24,6 +24,8 @@ class NotesView(ttk.Frame):
         self.color_label_var = tk.StringVar(value="default")
         self.pinned_var = tk.BooleanVar(value=False)
         self.favorite_var = tk.BooleanVar(value=False)
+        self.created_at_var = tk.StringVar()
+        self.updated_at_var = tk.StringVar()
 
         self.filter_value = "all"
         self.sort_value = "updated"
@@ -68,7 +70,7 @@ class NotesView(ttk.Frame):
 
         self.tree = ttk.Treeview(
             self,
-            columns=("title", "preview", "tags", "pinned", "favorite", "updated"),
+            columns=("title", "preview", "tags", "pinned", "favorite", "created", "updated"),
             show="headings",
             selectmode="browse",
         )
@@ -110,8 +112,18 @@ class NotesView(ttk.Frame):
         self.favorite_check = ttk.Checkbutton(self.form, variable=self.favorite_var)
         self.favorite_check.grid(row=5, column=1, sticky="w", pady=3)
 
+        self.created_at_label = ttk.Label(self.form)
+        self.created_at_label.grid(row=6, column=0, sticky="w", pady=3)
+        self.created_at_value = ttk.Label(self.form, textvariable=self.created_at_var)
+        self.created_at_value.grid(row=6, column=1, sticky="w", pady=3)
+
+        self.updated_at_label = ttk.Label(self.form)
+        self.updated_at_label.grid(row=7, column=0, sticky="w", pady=3)
+        self.updated_at_value = ttk.Label(self.form, textvariable=self.updated_at_var)
+        self.updated_at_value.grid(row=7, column=1, sticky="w", pady=3)
+
         self.button_row = ttk.Frame(self.form)
-        self.button_row.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.button_row.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         self.add_button = ttk.Button(self.button_row, command=self.add_note)
         self.add_button.grid(row=0, column=0, padx=2, pady=2)
@@ -142,7 +154,8 @@ class NotesView(ttk.Frame):
         self.tree.heading("tags", text=t("tags"))
         self.tree.heading("pinned", text=t("pinned"))
         self.tree.heading("favorite", text=t("favorite"))
-        self.tree.heading("updated", text=t("sort_updated"))
+        self.tree.heading("created", text=t("created_at"))
+        self.tree.heading("updated", text=t("updated_at"))
 
         self.form.configure(text=t("notes"))
         self.title_label.configure(text=t("title"))
@@ -151,6 +164,8 @@ class NotesView(ttk.Frame):
         self.color_label.configure(text=t("color_label"))
         self.pinned_check.configure(text=t("pinned"))
         self.favorite_check.configure(text=t("favorite"))
+        self.created_at_label.configure(text=t("created_at"))
+        self.updated_at_label.configure(text=t("updated_at"))
 
         self.add_button.configure(text=t("add_note"))
         self.update_button.configure(text=t("update_note"))
@@ -202,6 +217,7 @@ class NotesView(ttk.Frame):
                     ", ".join(note.tags),
                     "*" if note.pinned else "",
                     "*" if note.favorite else "",
+                    note.created_at,
                     note.updated_at,
                 ),
             )
@@ -243,6 +259,8 @@ class NotesView(ttk.Frame):
         self.color_label_var.set(note.color_label)
         self.pinned_var.set(note.pinned)
         self.favorite_var.set(note.favorite)
+        self.created_at_var.set(note.created_at)
+        self.updated_at_var.set(note.updated_at)
         self.content_text.delete("1.0", tk.END)
         self.content_text.insert("1.0", note.content)
 
@@ -253,6 +271,8 @@ class NotesView(ttk.Frame):
         self.color_label_var.set("default")
         self.pinned_var.set(False)
         self.favorite_var.set(False)
+        self.created_at_var.set("")
+        self.updated_at_var.set("")
         self.content_text.delete("1.0", tk.END)
 
     def _collect_form(self) -> dict:

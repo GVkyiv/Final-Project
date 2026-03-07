@@ -2,6 +2,13 @@
 
 Desktop and CLI application for contacts and notes management.
 
+## AI Maintainer Guide
+
+For fast onboarding in future AI-assisted sessions, read:
+
+- `AI_MAINTAINER_GUIDE.md`
+
+
 ## Implemented features
 
 - Contacts: add, list, search, edit, delete.
@@ -63,6 +70,26 @@ Result:
 
 - `dist\PersonalAssistant\PersonalAssistant.exe`
 
+Important workflow rules:
+- After any code change, always attempt EXE rebuild immediately.
+- Always build test output to `dist_temp`.
+- Only after user confirmation, promote test build from `dist_temp` to release `dist`.
+- Before replacing release build, create backup of previous release folder in `dist`.
+
+Recommended safe build command (same drive as source):
+
+```powershell
+python -m PyInstaller --noconfirm --windowed --name PersonalAssistant --distpath ".\dist_temp" --workpath ".\build_temp" --specpath "." gui.py
+```
+
+Promotion command (after user confirms test build):
+
+```powershell
+$ts = Get-Date -Format "yyyyMMdd_HHmmss"
+if (Test-Path ".\dist\PersonalAssistant") { Move-Item ".\dist\PersonalAssistant" ".\dist\PersonalAssistant_backup_$ts" }
+Copy-Item ".\dist_temp\PersonalAssistant" ".\dist\PersonalAssistant" -Recurse -Force
+```
+
 Optional one-file build:
 
 ```powershell
@@ -107,3 +134,6 @@ edit-note --id 1 --tag personal --tag errands
 delete-note --id 1
 sort-notes --tag errands
 ```
+
+
+
