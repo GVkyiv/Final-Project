@@ -177,6 +177,7 @@ class Note:
 class AppSettings:
     language: str = "en"
     ui_density: str = "normal"
+    appearance_mode: str = "system"
     data_path: str | None = None
 
     @classmethod
@@ -189,8 +190,17 @@ class AppSettings:
         if density not in {"compact", "normal"}:
             density = "normal"
 
+        appearance_mode = str(raw.get("appearance_mode") or "system")
+        if appearance_mode not in {"light", "dark", "system"}:
+            appearance_mode = "system"
+
         data_path_value = text_or_none(raw.get("data_path"))
-        return cls(language=language, ui_density=density, data_path=data_path_value)
+        return cls(
+            language=language,
+            ui_density=density,
+            appearance_mode=appearance_mode,
+            data_path=data_path_value,
+        )
 
     def to_raw(self) -> Dict[str, object]:
         return asdict(self)
@@ -255,4 +265,6 @@ class AppData:
             "next_contact_id": self.next_contact_id,
             "next_note_id": self.next_note_id,
         }
+
+
 

@@ -1,1 +1,1 @@
-﻿"""Tkinter UI modules."""
+﻿"""CustomTkinter UI modules."""

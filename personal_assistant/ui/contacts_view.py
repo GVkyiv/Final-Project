@@ -1,17 +1,17 @@
 ﻿from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+
+import customtkinter as ctk
 
 from . import dialogs
 
 
-class ContactsView(ttk.Frame):
-    def __init__(self, parent: ttk.Frame, app) -> None:
-        super().__init__(parent, padding=10)
+class ContactsView(ctk.CTkFrame):
+    def __init__(self, parent: ctk.CTkFrame, app) -> None:
+        super().__init__(parent)
         self.app = app
         self.selected_contact_id: int | None = None
-        self.visible_ids: dict[str, int] = {}
 
         self.query_var = tk.StringVar()
         self.filter_var = tk.StringVar()
@@ -39,124 +39,143 @@ class ContactsView(ttk.Frame):
         self._birthday_updating = False
         self.birthday_var.trace_add("write", self._on_birthday_text_changed)
 
-        self.columnconfigure(0, weight=2)
-        self.columnconfigure(1, weight=1)
-        self.rowconfigure(1, weight=1)
+        self._contact_buttons: dict[int, ctk.CTkButton] = {}
 
-        self.top_controls = ttk.Frame(self)
-        self.top_controls.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
-        for idx in range(8):
-            self.top_controls.columnconfigure(idx, weight=1 if idx in {1, 5} else 0)
+        self.grid_columnconfigure(0, weight=3)
+        self.grid_columnconfigure(1, weight=2)
+        self.grid_rowconfigure(1, weight=1)
 
-        self.query_label = ttk.Label(self.top_controls)
-        self.query_label.grid(row=0, column=0, sticky="w")
-        self.query_entry = ttk.Entry(self.top_controls, textvariable=self.query_var)
-        self.query_entry.grid(row=0, column=1, sticky="ew", padx=(4, 8))
-
-        self.filter_label = ttk.Label(self.top_controls)
-        self.filter_label.grid(row=0, column=2, sticky="w")
-        self.filter_combo = ttk.Combobox(self.top_controls, textvariable=self.filter_var, state="readonly", width=18)
-        self.filter_combo.grid(row=0, column=3, sticky="w", padx=(4, 8))
-        self.filter_combo.bind("<<ComboboxSelected>>", lambda _event: self._on_filter_changed())
-
-        self.sort_label = ttk.Label(self.top_controls)
-        self.sort_label.grid(row=0, column=4, sticky="w")
-        self.sort_combo = ttk.Combobox(self.top_controls, textvariable=self.sort_var, state="readonly", width=18)
-        self.sort_combo.grid(row=0, column=5, sticky="w", padx=(4, 8))
-        self.sort_combo.bind("<<ComboboxSelected>>", lambda _event: self._on_sort_changed())
-
-        self.search_button = ttk.Button(self.top_controls, command=self.refresh)
-        self.search_button.grid(row=0, column=6, padx=4)
-        self.reset_button = ttk.Button(self.top_controls, command=self._reset_filters)
-        self.reset_button.grid(row=0, column=7, padx=4)
-
-        self.tree = ttk.Treeview(
-            self,
-            columns=("first_name", "nickname", "last_name", "phone", "email", "country", "birthday", "favorite"),
-            show="headings",
-            selectmode="browse",
-        )
-        self.tree.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
-        self.tree.bind("<<TreeviewSelect>>", self._on_select)
-
-        self.form = ttk.LabelFrame(self, padding=10)
-        self.form.grid(row=1, column=1, sticky="nsew")
-        self.form.columnconfigure(1, weight=1)
-        self.form.rowconfigure(10, weight=1)
-
-        self.first_name_label = ttk.Label(self.form)
-        self.first_name_label.grid(row=0, column=0, sticky="w", pady=3)
-        self.first_name_entry = ttk.Entry(self.form, textvariable=self.first_name_var)
-        self.first_name_entry.grid(row=0, column=1, sticky="ew", pady=3)
-
-        self.nickname_label = ttk.Label(self.form)
-        self.nickname_label.grid(row=1, column=0, sticky="w", pady=3)
-        self.nickname_entry = ttk.Entry(self.form, textvariable=self.nickname_var)
-        self.nickname_entry.grid(row=1, column=1, sticky="ew", pady=3)
-
-        self.last_name_label = ttk.Label(self.form)
-        self.last_name_label.grid(row=2, column=0, sticky="w", pady=3)
-        self.last_name_entry = ttk.Entry(self.form, textvariable=self.last_name_var)
-        self.last_name_entry.grid(row=2, column=1, sticky="ew", pady=3)
-
-        self.country_label = ttk.Label(self.form)
-        self.country_label.grid(row=3, column=0, sticky="w", pady=3)
-        self.country_combo = ttk.Combobox(self.form, textvariable=self.country_var, state="readonly")
-        self.country_combo.grid(row=3, column=1, sticky="ew", pady=3)
-        self.country_combo.bind("<<ComboboxSelected>>", self._on_country_changed)
-
-        self.country_phone_code_label = ttk.Label(self.form)
-        self.country_phone_code_label.grid(row=4, column=0, sticky="w", pady=3)
-        self.country_phone_code_entry = ttk.Entry(self.form, textvariable=self.country_phone_code_var)
-        self.country_phone_code_entry.grid(row=4, column=1, sticky="ew", pady=3)
-
-        self.phone_number_label = ttk.Label(self.form)
-        self.phone_number_label.grid(row=5, column=0, sticky="w", pady=3)
-        self.phone_number_entry = ttk.Entry(self.form, textvariable=self.phone_number_var)
-        self.phone_number_entry.grid(row=5, column=1, sticky="ew", pady=3)
-
-        self.email_label = ttk.Label(self.form)
-        self.email_label.grid(row=6, column=0, sticky="w", pady=3)
-        self.email_entry = ttk.Entry(self.form, textvariable=self.email_var)
-        self.email_entry.grid(row=6, column=1, sticky="ew", pady=3)
-
-        self.address_label = ttk.Label(self.form)
-        self.address_label.grid(row=7, column=0, sticky="w", pady=3)
-        self.address_entry = ttk.Entry(self.form, textvariable=self.address_var)
-        self.address_entry.grid(row=7, column=1, sticky="ew", pady=3)
-
-        self.birthday_label = ttk.Label(self.form)
-        self.birthday_label.grid(row=8, column=0, sticky="w", pady=3)
-        self.birthday_entry = ttk.Entry(self.form, textvariable=self.birthday_var)
-        self.birthday_entry.grid(row=8, column=1, sticky="ew", pady=3)
-
-        self.favorite_check = ttk.Checkbutton(self.form, variable=self.favorite_var)
-        self.favorite_check.grid(row=9, column=1, sticky="w", pady=3)
-
-        self.comment_label = ttk.Label(self.form)
-        self.comment_label.grid(row=10, column=0, sticky="nw", pady=3)
-        self.comment_text = tk.Text(self.form, height=5, wrap="word")
-        self.comment_text.grid(row=10, column=1, sticky="nsew", pady=3)
-
-        self.button_row = ttk.Frame(self.form)
-        self.button_row.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-
-        self.add_button = ttk.Button(self.button_row, command=self.add_contact)
-        self.add_button.grid(row=0, column=0, padx=2, pady=2)
-        self.update_button = ttk.Button(self.button_row, command=self.update_contact)
-        self.update_button.grid(row=0, column=1, padx=2, pady=2)
-        self.delete_button = ttk.Button(self.button_row, command=self.delete_contact)
-        self.delete_button.grid(row=0, column=2, padx=2, pady=2)
-        self.copy_phone_button = ttk.Button(self.button_row, command=self.copy_phone)
-        self.copy_phone_button.grid(row=1, column=0, padx=2, pady=2)
-        self.copy_email_button = ttk.Button(self.button_row, command=self.copy_email)
-        self.copy_email_button.grid(row=1, column=1, padx=2, pady=2)
-        self.toggle_favorite_button = ttk.Button(self.button_row, command=self.toggle_favorite)
-        self.toggle_favorite_button.grid(row=1, column=2, padx=2, pady=2)
-        self.clear_button = ttk.Button(self.button_row, command=self.clear_form)
-        self.clear_button.grid(row=2, column=0, padx=2, pady=2)
-
+        self._build_layout()
         self.apply_translations()
+
+    def _build_layout(self) -> None:
+        pad = self.app.ui_tokens.outer_pad
+        gap = self.app.ui_tokens.section_gap
+
+        self.controls = ctk.CTkFrame(self, corner_radius=self.app.ui_tokens.corner_radius)
+        self.controls.grid(row=0, column=0, columnspan=2, sticky="ew", padx=pad, pady=(pad, gap))
+        self.controls.grid_columnconfigure(1, weight=1)
+
+        self.query_label = ctk.CTkLabel(self.controls)
+        self.query_label.grid(row=0, column=0, sticky="w", padx=(12, 6), pady=10)
+        self.query_entry = ctk.CTkEntry(self.controls, textvariable=self.query_var)
+        self.query_entry.grid(row=0, column=1, sticky="ew", padx=(0, 10), pady=10)
+
+        self.filter_label = ctk.CTkLabel(self.controls)
+        self.filter_label.grid(row=0, column=2, sticky="w", padx=(0, 6), pady=10)
+        self.filter_menu = ctk.CTkOptionMenu(self.controls, variable=self.filter_var, values=[], command=self._on_filter_changed)
+        self.filter_menu.grid(row=0, column=3, padx=(0, 10), pady=10)
+
+        self.sort_label = ctk.CTkLabel(self.controls)
+        self.sort_label.grid(row=0, column=4, sticky="w", padx=(0, 6), pady=10)
+        self.sort_menu = ctk.CTkOptionMenu(self.controls, variable=self.sort_var, values=[], command=self._on_sort_changed)
+        self.sort_menu.grid(row=0, column=5, padx=(0, 10), pady=10)
+
+        self.search_button = ctk.CTkButton(self.controls, width=96, command=self.refresh)
+        self.search_button.grid(row=0, column=6, padx=(0, 8), pady=10)
+        self.reset_button = ctk.CTkButton(self.controls, width=96, command=self._reset_filters)
+        self.reset_button.grid(row=0, column=7, padx=(0, 12), pady=10)
+
+        self.list_panel = ctk.CTkFrame(self, corner_radius=self.app.ui_tokens.corner_radius)
+        self.list_panel.grid(row=1, column=0, sticky="nsew", padx=(pad, gap), pady=(0, pad))
+        self.list_panel.grid_rowconfigure(1, weight=1)
+        self.list_panel.grid_columnconfigure(0, weight=1)
+
+        self.list_title = ctk.CTkLabel(self.list_panel, font=("Segoe UI Semibold", 16), anchor="w")
+        self.list_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
+
+        self.list_scroll = ctk.CTkScrollableFrame(self.list_panel, corner_radius=self.app.ui_tokens.corner_radius)
+        self.list_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.list_scroll.grid_columnconfigure(0, weight=1)
+
+        self.form = ctk.CTkFrame(self, corner_radius=self.app.ui_tokens.corner_radius)
+        self.form.grid(row=1, column=1, sticky="nsew", padx=(0, pad), pady=(0, pad))
+        self.form.grid_columnconfigure(1, weight=1)
+        self.form.grid_rowconfigure(10, weight=1)
+
+        self.form_title = ctk.CTkLabel(self.form, font=("Segoe UI Semibold", 16), anchor="w")
+        self.form_title.grid(row=0, column=0, columnspan=2, sticky="ew", padx=12, pady=(10, 8))
+
+        self.first_name_label = ctk.CTkLabel(self.form)
+        self.first_name_label.grid(row=1, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.first_name_entry = ctk.CTkEntry(self.form, textvariable=self.first_name_var)
+        self.first_name_entry.grid(row=1, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.nickname_label = ctk.CTkLabel(self.form)
+        self.nickname_label.grid(row=2, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.nickname_entry = ctk.CTkEntry(self.form, textvariable=self.nickname_var)
+        self.nickname_entry.grid(row=2, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.last_name_label = ctk.CTkLabel(self.form)
+        self.last_name_label.grid(row=3, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.last_name_entry = ctk.CTkEntry(self.form, textvariable=self.last_name_var)
+        self.last_name_entry.grid(row=3, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.country_label = ctk.CTkLabel(self.form)
+        self.country_label.grid(row=4, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.country_combo = ctk.CTkComboBox(
+            self.form,
+            variable=self.country_var,
+            values=[],
+            command=self._on_country_changed,
+            state="readonly",
+        )
+        self.country_combo.grid(row=4, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.country_phone_code_label = ctk.CTkLabel(self.form)
+        self.country_phone_code_label.grid(row=5, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.country_phone_code_entry = ctk.CTkEntry(self.form, textvariable=self.country_phone_code_var)
+        self.country_phone_code_entry.grid(row=5, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.phone_number_label = ctk.CTkLabel(self.form)
+        self.phone_number_label.grid(row=6, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.phone_number_entry = ctk.CTkEntry(self.form, textvariable=self.phone_number_var)
+        self.phone_number_entry.grid(row=6, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.email_label = ctk.CTkLabel(self.form)
+        self.email_label.grid(row=7, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.email_entry = ctk.CTkEntry(self.form, textvariable=self.email_var)
+        self.email_entry.grid(row=7, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.address_label = ctk.CTkLabel(self.form)
+        self.address_label.grid(row=8, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.address_entry = ctk.CTkEntry(self.form, textvariable=self.address_var)
+        self.address_entry.grid(row=8, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.birthday_label = ctk.CTkLabel(self.form)
+        self.birthday_label.grid(row=9, column=0, sticky="w", padx=(12, 6), pady=4)
+        self.birthday_entry = ctk.CTkEntry(self.form, textvariable=self.birthday_var)
+        self.birthday_entry.grid(row=9, column=1, sticky="ew", padx=(0, 12), pady=4)
+
+        self.favorite_check = ctk.CTkCheckBox(self.form, variable=self.favorite_var, onvalue=True, offvalue=False)
+        self.favorite_check.grid(row=10, column=1, sticky="w", padx=(0, 12), pady=4)
+
+        self.comment_label = ctk.CTkLabel(self.form)
+        self.comment_label.grid(row=11, column=0, sticky="nw", padx=(12, 6), pady=4)
+        self.comment_text = ctk.CTkTextbox(self.form, height=110)
+        self.comment_text.grid(row=11, column=1, sticky="nsew", padx=(0, 12), pady=4)
+
+        self.button_row = ctk.CTkFrame(self.form, fg_color="transparent")
+        self.button_row.grid(row=12, column=0, columnspan=2, sticky="ew", padx=12, pady=(10, 12))
+        for idx in range(3):
+            self.button_row.grid_columnconfigure(idx, weight=1)
+
+        self.add_button = ctk.CTkButton(self.button_row, command=self.add_contact)
+        self.add_button.grid(row=0, column=0, padx=4, pady=4, sticky="ew")
+        self.update_button = ctk.CTkButton(self.button_row, command=self.update_contact)
+        self.update_button.grid(row=0, column=1, padx=4, pady=4, sticky="ew")
+        self.delete_button = ctk.CTkButton(self.button_row, command=self.delete_contact)
+        self.delete_button.grid(row=0, column=2, padx=4, pady=4, sticky="ew")
+
+        self.copy_phone_button = ctk.CTkButton(self.button_row, command=self.copy_phone)
+        self.copy_phone_button.grid(row=1, column=0, padx=4, pady=4, sticky="ew")
+        self.copy_email_button = ctk.CTkButton(self.button_row, command=self.copy_email)
+        self.copy_email_button.grid(row=1, column=1, padx=4, pady=4, sticky="ew")
+        self.toggle_favorite_button = ctk.CTkButton(self.button_row, command=self.toggle_favorite)
+        self.toggle_favorite_button.grid(row=1, column=2, padx=4, pady=4, sticky="ew")
+
+        self.clear_button = ctk.CTkButton(self.button_row, command=self.clear_form)
+        self.clear_button.grid(row=2, column=0, columnspan=3, padx=4, pady=4, sticky="ew")
 
     def _current_language(self) -> str:
         return self.app.i18n.language if hasattr(self.app, "i18n") else self.app.service.settings.language
@@ -174,7 +193,7 @@ class ContactsView(ttk.Frame):
             self._country_display_to_internal[display_name] = internal
             self._country_internal_to_display[internal] = display_name
 
-        self.country_combo["values"] = display_values
+        self.country_combo.configure(values=display_values)
 
         if current_internal:
             self.country_var.set(self._country_internal_to_display.get(current_internal, current_internal))
@@ -210,16 +229,9 @@ class ContactsView(ttk.Frame):
         self.search_button.configure(text=t("search"))
         self.reset_button.configure(text=t("reset"))
 
-        self.tree.heading("first_name", text=t("first_name"))
-        self.tree.heading("nickname", text=t("nickname"))
-        self.tree.heading("last_name", text=t("last_name"))
-        self.tree.heading("phone", text=t("phone"))
-        self.tree.heading("email", text=t("email"))
-        self.tree.heading("country", text=t("country"))
-        self.tree.heading("birthday", text=t("birthday"))
-        self.tree.heading("favorite", text=t("favorite"))
+        self.list_title.configure(text=t("contacts_list"))
+        self.form_title.configure(text=t("contact_form"))
 
-        self.form.configure(text=t("contacts"))
         self.first_name_label.configure(text=t("first_name"))
         self.nickname_label.configure(text=t("nickname"))
         self.last_name_label.configure(text=t("last_name"))
@@ -249,8 +261,10 @@ class ContactsView(ttk.Frame):
             ("without_birthday", t("filter_without_birthday")),
         ]
         self._filter_map = {label: value for value, label in filter_options}
-        self.filter_combo["values"] = [label for _, label in filter_options]
-        self.filter_var.set(next(label for value, label in filter_options if value == self.filter_value))
+        filter_labels = [label for _, label in filter_options]
+        self.filter_menu.configure(values=filter_labels)
+        selected_filter = next(label for value, label in filter_options if value == self.filter_value)
+        self.filter_var.set(selected_filter)
 
         sort_options = [
             ("name", t("sort_name")),
@@ -259,8 +273,10 @@ class ContactsView(ttk.Frame):
             ("updated", t("sort_updated")),
         ]
         self._sort_map = {label: value for value, label in sort_options}
-        self.sort_combo["values"] = [label for _, label in sort_options]
-        self.sort_var.set(next(label for value, label in sort_options if value == self.sort_value))
+        sort_labels = [label for _, label in sort_options]
+        self.sort_menu.configure(values=sort_labels)
+        selected_sort = next(label for value, label in sort_options if value == self.sort_value)
+        self.sort_var.set(selected_sort)
 
     def refresh(self) -> None:
         contacts = self.app.service.list_contacts(
@@ -269,40 +285,64 @@ class ContactsView(ttk.Frame):
             sort_by=self.sort_value,
         )
 
+        for widget in self.list_scroll.winfo_children():
+            widget.destroy()
+        self._contact_buttons.clear()
+
+        if not contacts:
+            empty = ctk.CTkLabel(self.list_scroll, text=self.app.t("no_contacts"), anchor="w")
+            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            return
+
         language = self._current_language()
-        selected = self.selected_contact_id
-        self.visible_ids.clear()
-        self.tree.delete(*self.tree.get_children())
+        for idx, contact in enumerate(contacts):
+            name = self.app.service.get_contact_display_name(contact)
+            phone = self.app.service.get_contact_phone_display(contact) or "-"
+            country = self.app.service.country_to_display(contact.country, language) if contact.country else "-"
+            birthday = contact.birthday or "-"
+            favorite = "[F]" if contact.favorite else ""
+            line2 = f"{phone} | {country}"
+            line3 = f"{contact.email or '-'} | {birthday}"
 
-        for contact in contacts:
-            iid = self.tree.insert(
-                "",
-                "end",
-                values=(
-                    contact.first_name,
-                    contact.nickname,
-                    contact.last_name,
-                    self.app.service.get_contact_phone_display(contact),
-                    contact.email or "",
-                    self.app.service.country_to_display(contact.country, language),
-                    contact.birthday or "",
-                    "*" if contact.favorite else "",
-                ),
+            button = ctk.CTkButton(
+                self.list_scroll,
+                text=f"{name} {favorite}\n{line2}\n{line3}",
+                anchor="w",                height=74,
+                corner_radius=self.app.ui_tokens.corner_radius,
+                command=lambda cid=contact.id: self.select_contact(cid),
             )
-            self.visible_ids[iid] = contact.id
+            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
+            self._contact_buttons[contact.id] = button
+        if self.selected_contact_id in self._contact_buttons:
+            self._apply_contact_selection_style()
+            self._fill_form(self.selected_contact_id)
+        else:
+            self._apply_contact_selection_style()
 
-        if selected is not None:
-            self.select_contact(selected)
+    def _apply_contact_selection_style(self) -> None:
+        for contact_id, button in self._contact_buttons.items():
+            if contact_id == self.selected_contact_id:
+                button.configure(
+                    fg_color=("#2E7EC7", "#1F6AA5"),
+                    hover_color=("#2A6EAF", "#17517E"),
+                    text_color=("#FFFFFF", "#FFFFFF"),
+                )
+            else:
+                button.configure(
+                    fg_color=("#E6EAF0", "#29323D"),
+                    hover_color=("#D9E0E9", "#313C4A"),
+                    text_color=("#111111", "#F0F0F0"),
+                )
 
-    def _on_filter_changed(self) -> None:
+    def _on_filter_changed(self, _value: str | None = None) -> None:
         self.filter_value = self._filter_map.get(self.filter_var.get(), "all")
         self.refresh()
 
-    def _on_sort_changed(self) -> None:
+    def _on_sort_changed(self, _value: str | None = None) -> None:
         self.sort_value = self._sort_map.get(self.sort_var.get(), "name")
         self.refresh()
 
-    def _on_country_changed(self, _event=None) -> None:
+    def _on_country_changed(self, _value: str | None = None) -> None:
         country_display = self.country_var.get().strip()
         if not country_display:
             return
@@ -318,16 +358,6 @@ class ContactsView(ttk.Frame):
         self.sort_value = "name"
         self.apply_translations()
         self.refresh()
-
-    def _on_select(self, _event=None) -> None:
-        selected = self.tree.selection()
-        if not selected:
-            return
-        contact_id = self.visible_ids.get(selected[0])
-        if contact_id is None:
-            return
-        self.selected_contact_id = contact_id
-        self._fill_form(contact_id)
 
     def _fill_form(self, contact_id: int) -> None:
         contact = self.app.service.get_contact(contact_id)
@@ -349,7 +379,7 @@ class ContactsView(ttk.Frame):
         self.address_var.set(contact.address or "")
         self.birthday_var.set(contact.birthday or "")
         self.favorite_var.set(contact.favorite)
-        self.comment_text.delete("1.0", tk.END)
+        self.comment_text.delete("1.0", "end")
         self.comment_text.insert("1.0", contact.comment)
 
     def clear_form(self) -> None:
@@ -364,7 +394,8 @@ class ContactsView(ttk.Frame):
         self.address_var.set("")
         self.birthday_var.set("")
         self.favorite_var.set(False)
-        self.comment_text.delete("1.0", tk.END)
+        self.comment_text.delete("1.0", "end")
+        self._apply_contact_selection_style()
 
     def _collect_form(self) -> dict:
         country_display = self.country_var.get().strip()
@@ -388,7 +419,7 @@ class ContactsView(ttk.Frame):
             "email": self.email_var.get().strip() or None,
             "address": self.address_var.get().strip() or None,
             "birthday": self.birthday_var.get().strip() or None,
-            "comment": self.comment_text.get("1.0", tk.END).strip(),
+            "comment": self.comment_text.get("1.0", "end").strip(),
             "favorite": self.favorite_var.get(),
         }
 
@@ -477,11 +508,16 @@ class ContactsView(ttk.Frame):
         self.select_contact(contact.id)
 
     def select_contact(self, contact_id: int) -> None:
-        for iid, visible_contact_id in self.visible_ids.items():
-            if visible_contact_id == contact_id:
-                self.tree.selection_set(iid)
-                self.tree.focus(iid)
-                self.tree.see(iid)
-                self.selected_contact_id = contact_id
-                self._fill_form(contact_id)
+        self.selected_contact_id = contact_id
+        if contact_id not in self._contact_buttons:
+            self.refresh()
+            if contact_id not in self._contact_buttons:
                 return
+        self._apply_contact_selection_style()
+        self._fill_form(contact_id)
+        self._contact_buttons[contact_id].focus_set()
+
+
+
+
+

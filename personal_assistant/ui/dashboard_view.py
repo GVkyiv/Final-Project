@@ -2,14 +2,15 @@
 
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+
+import customtkinter as ctk
 
 from . import dialogs
 
 
-class DashboardView(ttk.Frame):
-    def __init__(self, parent: ttk.Frame, app) -> None:
-        super().__init__(parent, padding=10)
+class DashboardView(ctk.CTkFrame):
+    def __init__(self, parent: ctk.CTkFrame, app) -> None:
+        super().__init__(parent)
         self.app = app
 
         self.stats_vars = {
@@ -19,69 +20,97 @@ class DashboardView(ttk.Frame):
             "pinned_notes_count": tk.StringVar(value="0"),
         }
 
-        self.columnconfigure(0, weight=1)
-        self.rowconfigure(2, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
-        self.quick_frame = ttk.LabelFrame(self, padding=10)
-        self.quick_frame.grid(row=0, column=0, sticky="ew")
+        self._build_layout()
+        self.apply_translations()
+
+    def _build_layout(self) -> None:
+        pad = self.app.ui_tokens.outer_pad
+        gap = self.app.ui_tokens.section_gap
+
+        self.quick_frame = ctk.CTkFrame(self, corner_radius=self.app.ui_tokens.corner_radius)
+        self.quick_frame.grid(row=0, column=0, sticky="ew", padx=pad, pady=(pad, gap))
+        self.quick_frame.grid_columnconfigure((0, 1, 2, 3), weight=1)
+
+        self.quick_title = ctk.CTkLabel(self.quick_frame, font=("Segoe UI Semibold", 16), anchor="w")
+        self.quick_title.grid(row=0, column=0, columnspan=4, sticky="ew", padx=12, pady=(10, 8))
+
         self.quick_buttons = {
-            "add_contact": ttk.Button(self.quick_frame, command=lambda: self.app.show_page("contacts")),
-            "add_note": ttk.Button(self.quick_frame, command=lambda: self.app.show_page("notes")),
-            "export_data": ttk.Button(self.quick_frame, command=self._export_data),
-            "backup": ttk.Button(self.quick_frame, command=self._create_backup),
+            "add_contact": ctk.CTkButton(self.quick_frame, height=42, command=lambda: self.app.show_page("contacts")),
+            "add_note": ctk.CTkButton(self.quick_frame, height=42, command=lambda: self.app.show_page("notes")),
+            "export_data": ctk.CTkButton(self.quick_frame, height=42, command=self._export_data),
+            "backup": ctk.CTkButton(self.quick_frame, height=42, command=self._create_backup),
         }
         for idx, key in enumerate(["add_contact", "add_note", "export_data", "backup"]):
-            self.quick_buttons[key].grid(row=0, column=idx, padx=4, pady=2, sticky="w")
+            self.quick_buttons[key].grid(row=1, column=idx, padx=8, pady=(0, 12), sticky="ew")
 
-        self.stats_frame = ttk.Frame(self)
-        self.stats_frame.grid(row=1, column=0, sticky="ew", pady=(10, 10))
+        self.stats_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.stats_frame.grid(row=1, column=0, sticky="ew", padx=pad, pady=(0, gap))
+        self.stats_frame.grid_columnconfigure((0, 1, 2, 3), weight=1)
 
-        self.stat_labels = {}
+        self.stat_labels: dict[str, ctk.CTkLabel] = {}
         for idx, key in enumerate(self.stats_vars):
-            card = ttk.LabelFrame(self.stats_frame, padding=10)
-            card.grid(row=0, column=idx, sticky="nsew", padx=(0 if idx == 0 else 8, 0))
-            self.stats_frame.columnconfigure(idx, weight=1)
-            title = ttk.Label(card)
-            title.pack(anchor="w")
-            value = ttk.Label(card, textvariable=self.stats_vars[key], font=("Segoe UI", 16, "bold"))
-            value.pack(anchor="w", pady=(4, 0))
+            card = ctk.CTkFrame(self.stats_frame, corner_radius=self.app.ui_tokens.corner_radius)
+            card.grid(row=0, column=idx, padx=(0 if idx == 0 else 8, 0), sticky="nsew")
+            title = ctk.CTkLabel(card, anchor="w")
+            title.pack(fill="x", padx=12, pady=(10, 2))
+            value = ctk.CTkLabel(card, textvariable=self.stats_vars[key], font=("Segoe UI Semibold", 30), anchor="w")
+            value.pack(fill="x", padx=12, pady=(0, 10))
             self.stat_labels[key] = title
 
-        self.bottom = ttk.Frame(self)
-        self.bottom.grid(row=2, column=0, sticky="nsew")
-        self.bottom.columnconfigure(0, weight=1)
-        self.bottom.columnconfigure(1, weight=1)
-        self.bottom.rowconfigure(0, weight=1)
-        self.bottom.rowconfigure(1, weight=1)
+        self.bottom = ctk.CTkFrame(self, fg_color="transparent")
+        self.bottom.grid(row=2, column=0, sticky="nsew", padx=pad, pady=(0, pad))
+        self.bottom.grid_columnconfigure(0, weight=2)
+        self.bottom.grid_columnconfigure(1, weight=1)
+        self.bottom.grid_rowconfigure(0, weight=1)
 
-        self.birthdays_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.birthdays_frame.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 8))
-        self.birthdays_tree = ttk.Treeview(
-            self.birthdays_frame,
-            columns=("first_name", "last_name", "phone", "birthday", "days"),
-            show="headings",
-            height=8,
-        )
-        self.birthdays_tree.pack(fill="both", expand=True)
-        self.birthdays_tree.bind("<Double-1>", self._open_birthday_contact)
+        self.birthdays_frame = ctk.CTkFrame(self.bottom, corner_radius=self.app.ui_tokens.corner_radius)
+        self.birthdays_frame.grid(row=0, column=0, sticky="nsew", padx=(0, gap))
+        self.birthdays_frame.grid_columnconfigure(0, weight=1)
+        self.birthdays_frame.grid_rowconfigure(1, weight=1)
 
-        self.pinned_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.pinned_frame.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
-        self.pinned_tree = ttk.Treeview(self.pinned_frame, columns=("title", "updated"), show="headings", height=8)
-        self.pinned_tree.pack(fill="both", expand=True)
-        self.pinned_tree.bind("<Double-1>", self._open_pinned_note)
+        self.birthdays_title = ctk.CTkLabel(self.birthdays_frame, font=("Segoe UI Semibold", 16), anchor="w")
+        self.birthdays_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
 
-        self.recent_frame = ttk.LabelFrame(self.bottom, padding=10)
-        self.recent_frame.grid(row=1, column=1, sticky="nsew")
-        self.recent_tree = ttk.Treeview(self.recent_frame, columns=("type", "title", "updated"), show="headings", height=8)
-        self.recent_tree.pack(fill="both", expand=True)
-        self.recent_tree.bind("<Double-1>", self._open_recent_record)
+        self.birthdays_scroll = ctk.CTkScrollableFrame(self.birthdays_frame, corner_radius=self.app.ui_tokens.corner_radius)
+        self.birthdays_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.birthdays_scroll.grid_columnconfigure(0, weight=1)
 
-        self.apply_translations()
+        self.right = ctk.CTkFrame(self.bottom, fg_color="transparent")
+        self.right.grid(row=0, column=1, sticky="nsew")
+        self.right.grid_rowconfigure(0, weight=1)
+        self.right.grid_rowconfigure(1, weight=1)
+        self.right.grid_columnconfigure(0, weight=1)
+
+        self.pinned_frame = ctk.CTkFrame(self.right, corner_radius=self.app.ui_tokens.corner_radius)
+        self.pinned_frame.grid(row=0, column=0, sticky="nsew", pady=(0, gap))
+        self.pinned_frame.grid_columnconfigure(0, weight=1)
+        self.pinned_frame.grid_rowconfigure(1, weight=1)
+
+        self.pinned_title = ctk.CTkLabel(self.pinned_frame, font=("Segoe UI Semibold", 15), anchor="w")
+        self.pinned_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
+
+        self.pinned_scroll = ctk.CTkScrollableFrame(self.pinned_frame, corner_radius=self.app.ui_tokens.corner_radius)
+        self.pinned_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.pinned_scroll.grid_columnconfigure(0, weight=1)
+
+        self.recent_frame = ctk.CTkFrame(self.right, corner_radius=self.app.ui_tokens.corner_radius)
+        self.recent_frame.grid(row=1, column=0, sticky="nsew")
+        self.recent_frame.grid_columnconfigure(0, weight=1)
+        self.recent_frame.grid_rowconfigure(1, weight=1)
+
+        self.recent_title = ctk.CTkLabel(self.recent_frame, font=("Segoe UI Semibold", 15), anchor="w")
+        self.recent_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
+
+        self.recent_scroll = ctk.CTkScrollableFrame(self.recent_frame, corner_radius=self.app.ui_tokens.corner_radius)
+        self.recent_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.recent_scroll.grid_columnconfigure(0, weight=1)
 
     def apply_translations(self) -> None:
         t = self.app.t
-        self.quick_frame.configure(text=t("quick_actions"))
+        self.quick_title.configure(text=t("quick_actions"))
         self.quick_buttons["add_contact"].configure(text=t("add_contact"))
         self.quick_buttons["add_note"].configure(text=t("add_note"))
         self.quick_buttons["export_data"].configure(text=t("export_data"))
@@ -90,55 +119,89 @@ class DashboardView(ttk.Frame):
         for key, label in self.stat_labels.items():
             label.configure(text=t(key))
 
-        self.birthdays_frame.configure(text=t("upcoming_birthdays"))
-        self.birthdays_tree.heading("first_name", text=t("first_name"))
-        self.birthdays_tree.heading("last_name", text=t("last_name"))
-        self.birthdays_tree.heading("phone", text=t("phone"))
-        self.birthdays_tree.heading("birthday", text=t("next_birthday"))
-        self.birthdays_tree.heading("days", text=t("days_left"))
-
-        self.pinned_frame.configure(text=t("pinned_notes_count"))
-        self.pinned_tree.heading("title", text=t("title"))
-        self.pinned_tree.heading("updated", text=t("sort_updated"))
-
-        self.recent_frame.configure(text=t("recent_records"))
-        self.recent_tree.heading("type", text=t("filter"))
-        self.recent_tree.heading("title", text=t("title"))
-        self.recent_tree.heading("updated", text=t("sort_updated"))
+        self.birthdays_title.configure(text=t("upcoming_birthdays"))
+        self.pinned_title.configure(text=t("pinned_notes_count"))
+        self.recent_title.configure(text=t("recent_records"))
 
     def refresh(self) -> None:
         data = self.app.service.dashboard_summary()
         for key in self.stats_vars:
             self.stats_vars[key].set(str(data[key]))
 
-        self.birthdays_tree.delete(*self.birthdays_tree.get_children())
-        for item in data["upcoming_birthdays"]:
+        self._render_birthdays(data["upcoming_birthdays"])
+        self._render_pinned_notes(data["pinned_notes"])
+        self._render_recent(data["recent_records"])
+
+    def _render_birthdays(self, rows) -> None:
+        for widget in self.birthdays_scroll.winfo_children():
+            widget.destroy()
+
+        if not rows:
+            empty = ctk.CTkLabel(self.birthdays_scroll, text=self.app.t("no_birthdays"), anchor="w")
+            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            return
+
+        for idx, item in enumerate(rows):
             contact = item["contact"]
-            self.birthdays_tree.insert(
-                "",
-                "end",
-                values=(
-                    contact.first_name,
-                    contact.last_name,
-                    self.app.service.get_contact_phone_display(contact),
-                    item["next_birthday"],
-                    item["days_left"],
-                ),
-                tags=(str(contact.id),),
+            phone = self.app.service.get_contact_phone_display(contact) or "-"
+            text = (
+                f"{self.app.service.get_contact_display_name(contact)}\n"
+                f"{self.app.t('next_birthday')}: {item['next_birthday']} | {self.app.t('days_left')}: {item['days_left']}\n"
+                f"{phone}"
             )
-
-        self.pinned_tree.delete(*self.pinned_tree.get_children())
-        for note in data["pinned_notes"]:
-            self.pinned_tree.insert("", "end", values=(note.title, note.updated_at), tags=(str(note.id),))
-
-        self.recent_tree.delete(*self.recent_tree.get_children())
-        for item in data["recent_records"]:
-            self.recent_tree.insert(
-                "",
-                "end",
-                values=(item["type"], item["title"], item["updated_at"]),
-                tags=(f"{item['type']}:{item['id']}",),
+            button = ctk.CTkButton(
+                self.birthdays_scroll,
+                text=text,
+                anchor="w",                height=72,
+                corner_radius=self.app.ui_tokens.corner_radius,
+                command=lambda cid=contact.id: self.app.open_contact(cid),
             )
+            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
+
+    def _render_pinned_notes(self, notes) -> None:
+        for widget in self.pinned_scroll.winfo_children():
+            widget.destroy()
+
+        if not notes:
+            empty = ctk.CTkLabel(self.pinned_scroll, text=self.app.t("no_pinned_notes"), anchor="w")
+            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            return
+
+        for idx, note in enumerate(notes):
+            button = ctk.CTkButton(
+                self.pinned_scroll,
+                text=f"{note.title}\n{self.app.t('updated_at')}: {note.updated_at}",
+                anchor="w",                height=62,
+                corner_radius=self.app.ui_tokens.corner_radius,
+                command=lambda nid=note.id: self.app.open_note(nid),
+            )
+            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
+
+    def _render_recent(self, records) -> None:
+        for widget in self.recent_scroll.winfo_children():
+            widget.destroy()
+
+        if not records:
+            empty = ctk.CTkLabel(self.recent_scroll, text=self.app.t("no_recent_records"), anchor="w")
+            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            return
+
+        for idx, item in enumerate(records):
+            kind = item["type"]
+            text = f"[{kind}] {item['title']}\n{self.app.t('updated_at')}: {item['updated_at']}"
+            if kind == "contact":
+                command = lambda cid=item["id"]: self.app.open_contact(int(cid))
+            else:
+                command = lambda nid=item["id"]: self.app.open_note(int(nid))
+
+            button = ctk.CTkButton(
+                self.recent_scroll,
+                text=text,
+                anchor="w",                height=58,
+                corner_radius=self.app.ui_tokens.corner_radius,
+                command=command,
+            )
+            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
 
     def _export_data(self) -> None:
         path = dialogs.ask_export_path(self.app.service.get_data_folder())
@@ -157,34 +220,3 @@ class DashboardView(ttk.Frame):
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
 
-    def _open_birthday_contact(self, _event=None) -> None:
-        selected = self.birthdays_tree.selection()
-        if not selected:
-            return
-        tags = self.birthdays_tree.item(selected[0], "tags")
-        if not tags:
-            return
-        self.app.open_contact(int(tags[0]))
-
-    def _open_pinned_note(self, _event) -> None:
-        selected = self.pinned_tree.selection()
-        if not selected:
-            return
-        tags = self.pinned_tree.item(selected[0], "tags")
-        if not tags:
-            return
-        self.app.open_note(int(tags[0]))
-
-    def _open_recent_record(self, _event) -> None:
-        selected = self.recent_tree.selection()
-        if not selected:
-            return
-        tags = self.recent_tree.item(selected[0], "tags")
-        if not tags:
-            return
-        payload = tags[0]
-        kind, _, item_id = payload.partition(":")
-        if kind == "contact":
-            self.app.open_contact(int(item_id))
-        elif kind == "note":
-            self.app.open_note(int(item_id))

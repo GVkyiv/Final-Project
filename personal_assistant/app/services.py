@@ -724,6 +724,12 @@ class PersonalAssistantService:
         self.settings.ui_density = density
         self._persist_settings()
 
+    def set_appearance_mode(self, mode: str) -> None:
+        if mode not in {"light", "dark", "system"}:
+            raise ValueError("Unsupported appearance mode")
+        self.settings.appearance_mode = mode
+        self._persist_settings()
+
     def set_data_path(self, path: Path) -> None:
         resolved = path.expanduser()
         if resolved.suffix.lower() != ".json":
@@ -738,6 +744,8 @@ class PersonalAssistantService:
 
     def get_data_folder(self) -> Path:
         return self.data_path.parent
+
+
 
 
 

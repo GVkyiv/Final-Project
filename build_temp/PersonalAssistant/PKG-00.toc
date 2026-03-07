@@ -53,7 +53,7 @@
    'D:\\Documents\\Google Drive\\Cource Google Linkedine Udemy\\Neoversity AI '
    'PM\\My Repo\\Final Project\\gui.py',
    'PYSOURCE')],
- 'python314.dll',
+ 'python314.DLL',
  True,
  False,
  False,

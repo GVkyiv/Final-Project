@@ -1,6 +1,6 @@
-# Personal Assistant
+﻿# Personal Assistant
 
-Desktop and CLI application for contacts and notes management.
+Desktop (CustomTkinter) and CLI application for contacts and notes management.
 
 ## AI Maintainer Guide
 
@@ -8,27 +8,34 @@ For fast onboarding in future AI-assisted sessions, read:
 
 - `AI_MAINTAINER_GUIDE.md`
 
-
 ## Implemented features
 
 - Contacts: add, list, search, edit, delete.
-- Contact fields: name, phones, email, address, birthday.
-- Validation for phone and email on create/edit.
+- Contact fields: first_name, nickname, last_name, country, country_phone_code, phone_number, email, address, birthday, comment, favorite.
+- Validation for contact fields (phone, birthday format DD/MM/YYYY, email).
 - Upcoming birthdays for the next N days.
 - Notes: add, list, search, edit, delete.
-- Notes tags: add tags, search by tag, sort notes by tag.
-- Data persistence on disk in user home directory.
-- Smart command hint for unknown CLI commands.
+- Notes tags, pinned/favorite flags, created/updated timestamps.
+- Global search across contacts and notes.
+- Language switch (English / Українська).
+- Data persistence in JSON with backward compatibility.
+- Full CLI support remains available.
 
 ## Run from source
 
-### GUI (recommended)
+1. Install dependencies:
+
+```powershell
+python -m pip install --upgrade customtkinter
+```
+
+2. Start GUI:
 
 ```powershell
 python gui.py
 ```
 
-### CLI
+3. Start CLI:
 
 ```powershell
 python main.py
@@ -90,12 +97,6 @@ if (Test-Path ".\dist\PersonalAssistant") { Move-Item ".\dist\PersonalAssistant"
 Copy-Item ".\dist_temp\PersonalAssistant" ".\dist\PersonalAssistant" -Recurse -Force
 ```
 
-Optional one-file build:
-
-```powershell
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name PersonalAssistant gui.py
-```
-
 ## Build installer (Setup.exe)
 
 Use Inno Setup to create an installable package.
@@ -107,33 +108,3 @@ Use Inno Setup to create an installable package.
 Result:
 
 - `Output\PersonalAssistantSetup.exe`
-
-## Command examples (CLI)
-
-### Contacts
-
-```text
-add-contact --name "John Doe" --phone "+44 7700 900123" --email "john@example.com" --address "London" --birthday "1991-05-20"
-list-contacts
-search-contacts --query "john"
-edit-contact --name "John Doe" --add-phone "+44 7700 900124"
-edit-contact --name "John Doe" --set-email "john.doe@example.com"
-delete-contact --name "John Doe"
-birthdays --days 14
-```
-
-### Notes
-
-```text
-add-note --text "Buy milk and eggs" --tag personal --tag shopping
-list-notes
-search-notes --query "milk"
-search-notes --tag shopping
-edit-note --id 1 --text "Buy milk, eggs, and coffee"
-edit-note --id 1 --tag personal --tag errands
-delete-note --id 1
-sort-notes --tag errands
-```
-
-
-
