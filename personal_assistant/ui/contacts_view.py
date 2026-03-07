@@ -332,6 +332,13 @@ class ContactsView(ctk.CTkFrame):
         finally:
             self._syncing_table_selection = False
 
+    def _clear_table_selection(self) -> None:
+        self._syncing_table_selection = True
+        try:
+            self.table.selection_remove(self.table.selection())
+        finally:
+            self._syncing_table_selection = False
+
     def _on_table_select(self, _event=None) -> None:
         if self._syncing_table_selection:
             return
@@ -380,7 +387,13 @@ class ContactsView(ctk.CTkFrame):
         self.refresh()
 
     def _fill_form(self, contact_id: int) -> None:
-        contact = self.app.service.get_contact(contact_id)
+        try:
+            contact = self.app.service.get_contact(contact_id)
+        except ValueError:
+            self.start_add_contact()
+            self.refresh()
+            return
+
         language = self._current_language()
 
         self.selected_contact_id = contact.id
@@ -414,7 +427,7 @@ class ContactsView(ctk.CTkFrame):
         self.birthday_var.set("")
         self.favorite_var.set(False)
         self.comment_text.delete("1.0", "end")
-        self.table.selection_remove(self.table.selection())
+        self._clear_table_selection()
         self.first_name_entry.focus_set()
 
     def _collect_form(self) -> dict:
@@ -572,8 +585,4 @@ class ContactsView(ctk.CTkFrame):
                 return
         self._set_table_selection(selected_iid)
         self._fill_form(contact_id)
-
-
-
-
 

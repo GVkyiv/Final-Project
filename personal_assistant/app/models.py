@@ -32,6 +32,14 @@ def _compose_phone(code: str, number: str) -> str:
     return prepared_code or prepared_number
 
 
+def _safe_positive_int(value: object, fallback: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return fallback
+    return parsed if parsed > 0 else fallback
+
+
 @dataclass
 class Contact:
     id: int
@@ -79,7 +87,7 @@ class Contact:
 
     @classmethod
     def from_dict(cls, raw: Dict[str, object], fallback_id: int) -> "Contact":
-        created_at = str(raw.get("created_at") or now_iso())
+        created_at = text_or_none(raw.get("created_at")) or now_iso()
 
         first_name = text_or_none(raw.get("first_name"))
         if not first_name:
@@ -118,7 +126,7 @@ class Contact:
             birthday = None
 
         return cls(
-            id=int(raw.get("id") or fallback_id),
+            id=_safe_positive_int(raw.get("id"), fallback_id),
             first_name=first_name,
             last_name=last_name,
             country=country,
@@ -129,7 +137,7 @@ class Contact:
             comment=str(raw.get("comment") or "").strip(),
             favorite=to_bool(raw.get("favorite"), default=False),
             created_at=created_at,
-            updated_at=str(raw.get("updated_at") or created_at),
+            updated_at=text_or_none(raw.get("updated_at")) or created_at,
         )
 
     def to_dict(self) -> Dict[str, object]:
@@ -150,13 +158,13 @@ class Note:
 
     @classmethod
     def from_dict(cls, raw: Dict[str, object], fallback_id: int) -> "Note":
-        note_id = int(raw.get("id") or raw.get("note_id") or fallback_id)
+        note_id = _safe_positive_int(raw.get("id") or raw.get("note_id"), fallback_id)
         content = str(raw.get("content") or raw.get("text") or "").strip()
         title = str(raw.get("title") or "").strip()
         if not title:
             title = content.splitlines()[0][:40] if content else f"Note {note_id}"
 
-        created_at = str(raw.get("created_at") or now_iso())
+        created_at = text_or_none(raw.get("created_at")) or now_iso()
         return cls(
             id=note_id,
             title=title,
@@ -166,7 +174,7 @@ class Note:
             favorite=to_bool(raw.get("favorite"), default=False),
             color_label=str(raw.get("color_label") or "default"),
             created_at=created_at,
-            updated_at=str(raw.get("updated_at") or created_at),
+            updated_at=text_or_none(raw.get("updated_at")) or created_at,
         )
 
     def to_dict(self) -> Dict[str, object]:
@@ -224,20 +232,36 @@ class AppData:
             raw_notes = list(raw_notes.values())
 
         contacts: List[Contact] = []
+        used_contact_ids: set[int] = set()
         for idx, entry in enumerate(raw_contacts, start=1):
-            if isinstance(entry, dict):
-                contacts.append(Contact.from_dict(entry, fallback_id=idx))
+            if not isinstance(entry, dict):
+                continue
+            contact = Contact.from_dict(entry, fallback_id=idx)
+            candidate = contact.id
+            if candidate in used_contact_ids or candidate <= 0:
+                candidate = max(used_contact_ids, default=0) + 1
+            contact.id = candidate
+            used_contact_ids.add(candidate)
+            contacts.append(contact)
 
         notes: List[Note] = []
+        used_note_ids: set[int] = set()
         for idx, entry in enumerate(raw_notes, start=1):
-            if isinstance(entry, dict):
-                notes.append(Note.from_dict(entry, fallback_id=idx))
+            if not isinstance(entry, dict):
+                continue
+            note = Note.from_dict(entry, fallback_id=idx)
+            candidate = note.id
+            if candidate in used_note_ids or candidate <= 0:
+                candidate = max(used_note_ids, default=0) + 1
+            note.id = candidate
+            used_note_ids.add(candidate)
+            notes.append(note)
 
         max_contact_id = max((contact.id for contact in contacts), default=0)
         max_note_id = max((note.id for note in notes), default=0)
 
-        next_contact_id = int(raw.get("next_contact_id") or max_contact_id + 1)
-        next_note_id = int(raw.get("next_note_id") or max_note_id + 1)
+        next_contact_id = _safe_positive_int(raw.get("next_contact_id"), max_contact_id + 1)
+        next_note_id = _safe_positive_int(raw.get("next_note_id"), max_note_id + 1)
 
         return cls(
             contacts=contacts,

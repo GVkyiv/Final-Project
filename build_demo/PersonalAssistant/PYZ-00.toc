@@ -554,6 +554,10 @@
    'D:\\Documents\\Google Drive\\Cource Google Linkedine Udemy\\Neoversity AI '
    'PM\\My Repo\\Final Project\\personal_assistant\\ui\\notes_view.py',
    'PYMODULE'),
+  ('personal_assistant.ui.search_view',
+   'D:\\Documents\\Google Drive\\Cource Google Linkedine Udemy\\Neoversity AI '
+   'PM\\My Repo\\Final Project\\personal_assistant\\ui\\search_view.py',
+   'PYMODULE'),
   ('personal_assistant.ui.settings_view',
    'D:\\Documents\\Google Drive\\Cource Google Linkedine Udemy\\Neoversity AI '
    'PM\\My Repo\\Final Project\\personal_assistant\\ui\\settings_view.py',

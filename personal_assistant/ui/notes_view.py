@@ -291,6 +291,13 @@ class NotesView(ctk.CTkFrame):
         finally:
             self._syncing_table_selection = False
 
+    def _clear_table_selection(self) -> None:
+        self._syncing_table_selection = True
+        try:
+            self.table.selection_remove(self.table.selection())
+        finally:
+            self._syncing_table_selection = False
+
     def _on_table_select(self, _event=None) -> None:
         if self._syncing_table_selection:
             return
@@ -328,7 +335,13 @@ class NotesView(ctk.CTkFrame):
         self.refresh()
 
     def _fill_form(self, note_id: int) -> None:
-        note = self.app.service.get_note(note_id)
+        try:
+            note = self.app.service.get_note(note_id)
+        except ValueError:
+            self.start_add_note()
+            self.refresh()
+            return
+
         self.selected_note_id = note.id
 
         self.title_var.set(note.title)
@@ -353,7 +366,7 @@ class NotesView(ctk.CTkFrame):
         self.created_at_var.set("")
         self.updated_at_var.set("")
         self.content_text.delete("1.0", "end")
-        self.table.selection_remove(self.table.selection())
+        self._clear_table_selection()
         self.title_entry.focus_set()
 
     def _collect_form(self) -> dict:
@@ -471,5 +484,4 @@ class NotesView(ctk.CTkFrame):
                 return
         self._set_table_selection(selected_iid)
         self._fill_form(note_id)
-
 

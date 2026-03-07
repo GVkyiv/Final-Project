@@ -11,6 +11,9 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "birthdays": "Birthdays",
         "settings": "Settings",
         "search": "Search",
+        "search_hint": "Type a query to search contacts and notes.",
+        "contacts_results": "Contact results",
+        "notes_results": "Note results",
         "reset": "Reset",
         "language": "Language",
         "language_english": "English",
@@ -119,6 +122,9 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "birthdays": "Дні народження",
         "settings": "Налаштування",
         "search": "Пошук",
+        "search_hint": "Введіть запит для пошуку контактів і нотаток.",
+        "contacts_results": "Результати контактів",
+        "notes_results": "Результати нотаток",
         "reset": "Скинути",
         "language": "Мова",
         "language_english": "English",
@@ -243,4 +249,5 @@ class I18n:
             callback()
 
     def bind(self, callback: Callable[[], None]) -> None:
-        self._callbacks.append(callback)
+        if callback not in self._callbacks:
+            self._callbacks.append(callback)

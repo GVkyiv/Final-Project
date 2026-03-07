@@ -250,6 +250,58 @@ class PersonalAssistantService:
                 return normalized
         return ""
 
+    def _prepare_contact_payload(
+        self,
+        first_name: str = "",
+        last_name: str = "",
+        country: str = "",
+        phone_number: str = "",
+        email: Optional[str] = None,
+        address: Optional[str] = None,
+        birthday: Optional[str] = None,
+        comment: str = "",
+        favorite: bool = False,
+        name: Optional[str] = None,
+        phones: Optional[List[str]] = None,
+        country_phone_code: str = "",
+    ) -> Dict[str, object]:
+        prepared_first_name_input = first_name or (name or "")
+
+        legacy_phone = self._extract_from_legacy_phones(phones)
+        prepared_phone_input = phone_number.strip()
+        if not prepared_phone_input and legacy_phone:
+            prepared_phone_input = legacy_phone
+
+        if country_phone_code.strip() and prepared_phone_input and not prepared_phone_input.startswith("+"):
+            prepared_phone_input = self._compose_phone(country_phone_code.strip(), prepared_phone_input)
+
+        prepared_first_name = validate_required(prepared_first_name_input, "First name")
+        prepared_last_name = last_name.strip()
+        prepared_country = self.country_from_display(country.strip())
+        prepared_phone_number = (
+            self._normalize_phone_for_storage(prepared_country, prepared_phone_input) if prepared_phone_input else ""
+        )
+
+        return {
+            "first_name": prepared_first_name,
+            "last_name": prepared_last_name,
+            "country": prepared_country,
+            "phone_number": prepared_phone_number,
+            "email": validate_email(email) if email else None,
+            "address": address.strip() if address else None,
+            "birthday": validate_birthday(birthday) if birthday else None,
+            "comment": comment.strip(),
+            "favorite": bool(favorite),
+        }
+
+    def _ensure_unique_contact_name(self, first_name: str, last_name: str, *, exclude_contact_id: int | None = None) -> None:
+        key = self._contact_identity_key(first_name, last_name)
+        for contact in self.data.contacts:
+            if exclude_contact_id is not None and contact.id == exclude_contact_id:
+                continue
+            if self._contact_identity_key(contact.first_name, contact.last_name) == key:
+                raise ValueError(f"Contact already exists: {first_name}")
+
     def list_contacts(self, query: str = "", filter_by: str = "all", sort_by: str = "name") -> List[Contact]:
         query_l = query.strip().lower()
         contacts = list(self.data.contacts)
@@ -304,43 +356,34 @@ class PersonalAssistantService:
         nickname: str = "",  # legacy ignored
         country_phone_code: str = "",  # legacy supported as source for phone_number
     ) -> Contact:
-        # Legacy compatibility: map old name/phones fields when called from older CLI code.
-        if not first_name and name:
-            first_name = name
-
-        legacy_phone = self._extract_from_legacy_phones(phones)
-        prepared_phone_input = phone_number.strip()
-        if not prepared_phone_input and legacy_phone:
-            prepared_phone_input = legacy_phone
-        if country_phone_code.strip() and prepared_phone_input and not prepared_phone_input.startswith("+"):
-            prepared_phone_input = self._compose_phone(country_phone_code.strip(), prepared_phone_input)
-
-        prepared_first_name = validate_required(first_name, "First name")
-        prepared_last_name = last_name.strip()
-        prepared_country = self.country_from_display(country.strip())
-        prepared_phone_number = self._normalize_phone_for_storage(prepared_country, prepared_phone_input) if prepared_phone_input else ""
-
-        prepared_email = validate_email(email) if email else None
-        prepared_birthday = validate_birthday(birthday) if birthday else None
-        prepared_address = address.strip() if address else None
-        prepared_comment = comment.strip()
-
-        key = self._contact_identity_key(prepared_first_name, prepared_last_name)
-        if any(self._contact_identity_key(contact.first_name, contact.last_name) == key for contact in self.data.contacts):
-            raise ValueError(f"Contact already exists: {prepared_first_name}")
+        payload = self._prepare_contact_payload(
+            first_name=first_name,
+            last_name=last_name,
+            country=country,
+            phone_number=phone_number,
+            email=email,
+            address=address,
+            birthday=birthday,
+            comment=comment,
+            favorite=favorite,
+            name=name,
+            phones=phones,
+            country_phone_code=country_phone_code,
+        )
+        self._ensure_unique_contact_name(payload["first_name"], payload["last_name"])
 
         stamp = now_iso()
         contact = Contact(
             id=self.data.next_contact_id,
-            first_name=prepared_first_name,
-            last_name=prepared_last_name,
-            country=prepared_country,
-            phone_number=prepared_phone_number,
-            email=prepared_email,
-            address=prepared_address,
-            birthday=prepared_birthday,
-            comment=prepared_comment,
-            favorite=favorite,
+            first_name=str(payload["first_name"]),
+            last_name=str(payload["last_name"]),
+            country=str(payload["country"]),
+            phone_number=str(payload["phone_number"]),
+            email=payload["email"] if isinstance(payload["email"], str) else None,
+            address=payload["address"] if isinstance(payload["address"], str) else None,
+            birthday=payload["birthday"] if isinstance(payload["birthday"], str) else None,
+            comment=str(payload["comment"]),
+            favorite=bool(payload["favorite"]),
             created_at=stamp,
             updated_at=stamp,
         )
@@ -368,41 +411,32 @@ class PersonalAssistantService:
     ) -> Contact:
         index = self._contact_index(contact_id)
 
-        if not first_name and name:
-            first_name = name
-
-        legacy_phone = self._extract_from_legacy_phones(phones)
-        prepared_phone_input = phone_number.strip()
-        if not prepared_phone_input and legacy_phone:
-            prepared_phone_input = legacy_phone
-        if country_phone_code.strip() and prepared_phone_input and not prepared_phone_input.startswith("+"):
-            prepared_phone_input = self._compose_phone(country_phone_code.strip(), prepared_phone_input)
-
-        prepared_first_name = validate_required(first_name, "First name")
-        prepared_last_name = last_name.strip()
-        prepared_country = self.country_from_display(country.strip())
-        prepared_phone_number = self._normalize_phone_for_storage(prepared_country, prepared_phone_input) if prepared_phone_input else ""
-
-        prepared_email = validate_email(email) if email else None
-        prepared_birthday = validate_birthday(birthday) if birthday else None
-
-        key = self._contact_identity_key(prepared_first_name, prepared_last_name)
-        if any(
-            self._contact_identity_key(contact.first_name, contact.last_name) == key and contact.id != contact_id
-            for contact in self.data.contacts
-        ):
-            raise ValueError(f"Contact already exists: {prepared_first_name}")
+        payload = self._prepare_contact_payload(
+            first_name=first_name,
+            last_name=last_name,
+            country=country,
+            phone_number=phone_number,
+            email=email,
+            address=address,
+            birthday=birthday,
+            comment=comment,
+            favorite=favorite,
+            name=name,
+            phones=phones,
+            country_phone_code=country_phone_code,
+        )
+        self._ensure_unique_contact_name(payload["first_name"], payload["last_name"], exclude_contact_id=contact_id)
 
         contact = self.data.contacts[index]
-        contact.first_name = prepared_first_name
-        contact.last_name = prepared_last_name
-        contact.country = prepared_country
-        contact.phone_number = prepared_phone_number
-        contact.email = prepared_email
-        contact.address = address.strip() if address else None
-        contact.birthday = prepared_birthday
-        contact.comment = comment.strip()
-        contact.favorite = bool(favorite)
+        contact.first_name = str(payload["first_name"])
+        contact.last_name = str(payload["last_name"])
+        contact.country = str(payload["country"])
+        contact.phone_number = str(payload["phone_number"])
+        contact.email = payload["email"] if isinstance(payload["email"], str) else None
+        contact.address = payload["address"] if isinstance(payload["address"], str) else None
+        contact.birthday = payload["birthday"] if isinstance(payload["birthday"], str) else None
+        contact.comment = str(payload["comment"])
+        contact.favorite = bool(payload["favorite"])
         contact.updated_at = now_iso()
 
         self._autosave()
@@ -424,12 +458,13 @@ class PersonalAssistantService:
         if days_ahead < 0:
             raise ValueError("Days must be >= 0")
 
+        today = datetime.now().date()
         results: List[Dict[str, object]] = []
         for contact in self.data.contacts:
             next_date = next_birthday_date(contact.birthday)
             if next_date is None:
                 continue
-            delta = (next_date - datetime.now().date()).days
+            delta = (next_date - today).days
             if delta <= days_ahead:
                 results.append(
                     {
@@ -741,6 +776,10 @@ class PersonalAssistantService:
         resolved = path.expanduser()
         if resolved.suffix.lower() != ".json":
             raise ValueError("Data file should have .json extension")
+
+        if resolved.exists():
+            self.data = self.storage.load_data(resolved)
+
         self.settings.data_path = str(resolved)
         self.data_path = resolved
         self._persist_settings()

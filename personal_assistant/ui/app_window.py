@@ -11,6 +11,7 @@ from .birthdays_view import BirthdaysView
 from .contacts_view import ContactsView
 from .dashboard_view import DashboardView
 from .notes_view import NotesView
+from .search_view import SearchView
 from .settings_view import SettingsView
 
 
@@ -28,6 +29,7 @@ class AppWindow(ctk.CTk):
         self._lang_map: dict[str, str] = {}
         self._language_updating = False
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
+        self._nav_order = ["dashboard", "contacts", "notes", "birthdays", "search", "settings"]
 
         self.title(self.t("app_title"))
         self.geometry("1360x840")
@@ -61,7 +63,7 @@ class AppWindow(ctk.CTk):
         self.sidebar = ctk.CTkFrame(self, width=230, corner_radius=0)
         self.sidebar.grid(row=0, column=0, rowspan=3, sticky="nsew")
         self.sidebar.grid_propagate(False)
-        self.sidebar.grid_rowconfigure(6, weight=1)
+        self.sidebar.grid_rowconfigure(len(self._nav_order) + 1, weight=1)
 
         self.brand_label = ctk.CTkLabel(
             self.sidebar,
@@ -71,14 +73,7 @@ class AppWindow(ctk.CTk):
         )
         self.brand_label.grid(row=0, column=0, sticky="ew", padx=18, pady=(20, 18))
 
-        nav_order = [
-            ("dashboard", "dashboard"),
-            ("contacts", "contacts"),
-            ("notes", "notes"),
-            ("birthdays", "birthdays"),
-            ("settings", "settings"),
-        ]
-        for idx, (page, _key) in enumerate(nav_order, start=1):
+        for idx, page in enumerate(self._nav_order, start=1):
             button = ctk.CTkButton(
                 self.sidebar,
                 text="",
@@ -127,6 +122,7 @@ class AppWindow(ctk.CTk):
             "contacts": ContactsView(self.content, self),
             "notes": NotesView(self.content, self),
             "birthdays": BirthdaysView(self.content, self),
+            "search": SearchView(self.content, self),
             "settings": SettingsView(self.content, self),
         }
         for page in self.pages.values():
@@ -136,11 +132,8 @@ class AppWindow(ctk.CTk):
         self.title(self.t("app_title"))
         self.brand_label.configure(text=self.t("app_title"))
 
-        self._nav_buttons["dashboard"].configure(text=self.t("dashboard"))
-        self._nav_buttons["contacts"].configure(text=self.t("contacts"))
-        self._nav_buttons["notes"].configure(text=self.t("notes"))
-        self._nav_buttons["birthdays"].configure(text=self.t("birthdays"))
-        self._nav_buttons["settings"].configure(text=self.t("settings"))
+        for page in self._nav_order:
+            self._nav_buttons[page].configure(text=self.t(page))
 
         self.language_label.configure(text=f"{self.t('language')}:")
 

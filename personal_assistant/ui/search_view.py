@@ -78,8 +78,7 @@ class SearchView(ctk.CTkFrame):
         self.notes_title.configure(text=t("notes_results"))
 
     def refresh(self) -> None:
-        # keep existing query and results when changing pages/language
-        pass
+        self._search()
 
     def run_search(self, query: str) -> None:
         self.query_var.set(query)
@@ -114,7 +113,8 @@ class SearchView(ctk.CTkFrame):
                     f"{self.app.service.get_contact_phone_display(contact) or '-'} | {contact.email or '-'}\n"
                     f"{country}"
                 ),
-                anchor="w",                height=70,
+                anchor="w",
+                height=70,
                 corner_radius=self.app.ui_tokens.corner_radius,
                 command=lambda cid=contact.id: self.app.open_contact(cid),
             )
@@ -138,7 +138,8 @@ class SearchView(ctk.CTkFrame):
             button = ctk.CTkButton(
                 self.notes_scroll,
                 text=f"{note.title}\n{preview}\n{tags} | {note.updated_at}",
-                anchor="w",                height=74,
+                anchor="w",
+                height=74,
                 corner_radius=self.app.ui_tokens.corner_radius,
                 command=lambda nid=note.id: self.app.open_note(nid),
             )
