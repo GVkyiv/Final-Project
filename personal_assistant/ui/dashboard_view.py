@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import tkinter as tk
+from tkinter import ttk
 
 import customtkinter as ctk
 
@@ -38,8 +39,8 @@ class DashboardView(ctk.CTkFrame):
         self.quick_title.grid(row=0, column=0, columnspan=4, sticky="ew", padx=12, pady=(10, 8))
 
         self.quick_buttons = {
-            "add_contact": ctk.CTkButton(self.quick_frame, height=42, command=lambda: self.app.show_page("contacts")),
-            "add_note": ctk.CTkButton(self.quick_frame, height=42, command=lambda: self.app.show_page("notes")),
+            "add_contact": ctk.CTkButton(self.quick_frame, height=42, command=self.app.open_contact_new),
+            "add_note": ctk.CTkButton(self.quick_frame, height=42, command=self.app.open_note_new),
             "export_data": ctk.CTkButton(self.quick_frame, height=42, command=self._export_data),
             "backup": ctk.CTkButton(self.quick_frame, height=42, command=self._create_backup),
         }
@@ -74,9 +75,27 @@ class DashboardView(ctk.CTkFrame):
         self.birthdays_title = ctk.CTkLabel(self.birthdays_frame, font=("Segoe UI Semibold", 16), anchor="w")
         self.birthdays_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
 
-        self.birthdays_scroll = ctk.CTkScrollableFrame(self.birthdays_frame, corner_radius=self.app.ui_tokens.corner_radius)
-        self.birthdays_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        self.birthdays_scroll.grid_columnconfigure(0, weight=1)
+        self.birthdays_table_frame = ctk.CTkFrame(self.birthdays_frame, fg_color="transparent")
+        self.birthdays_table_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.birthdays_table_frame.grid_rowconfigure(0, weight=1)
+        self.birthdays_table_frame.grid_columnconfigure(0, weight=1)
+
+        self.birthdays_table = ttk.Treeview(
+            self.birthdays_table_frame,
+            columns=("first_name", "last_name", "birthday", "phone"),
+            show="headings",
+            selectmode="browse",
+        )
+        self.birthdays_table.grid(row=0, column=0, sticky="nsew")
+        self.birthdays_table.column("first_name", width=140, anchor="w", stretch=True)
+        self.birthdays_table.column("last_name", width=140, anchor="w", stretch=True)
+        self.birthdays_table.column("birthday", width=120, anchor="center", stretch=False)
+        self.birthdays_table.column("phone", width=180, anchor="w", stretch=True)
+        self.birthdays_table.bind("<Double-1>", self._open_selected_birthday_contact)
+
+        self.birthdays_scrollbar = ctk.CTkScrollbar(self.birthdays_table_frame, orientation="vertical", command=self.birthdays_table.yview)
+        self.birthdays_scrollbar.grid(row=0, column=1, sticky="ns", padx=(6, 0))
+        self.birthdays_table.configure(yscrollcommand=self.birthdays_scrollbar.set)
 
         self.right = ctk.CTkFrame(self.bottom, fg_color="transparent")
         self.right.grid(row=0, column=1, sticky="nsew")
@@ -120,6 +139,11 @@ class DashboardView(ctk.CTkFrame):
             label.configure(text=t(key))
 
         self.birthdays_title.configure(text=t("upcoming_birthdays"))
+        self.birthdays_table.heading("first_name", text=t("first_name"))
+        self.birthdays_table.heading("last_name", text=t("last_name"))
+        self.birthdays_table.heading("birthday", text=t("birthday"))
+        self.birthdays_table.heading("phone", text=t("phone"))
+
         self.pinned_title.configure(text=t("pinned_notes_count"))
         self.recent_title.configure(text=t("recent_records"))
 
@@ -133,30 +157,35 @@ class DashboardView(ctk.CTkFrame):
         self._render_recent(data["recent_records"])
 
     def _render_birthdays(self, rows) -> None:
-        for widget in self.birthdays_scroll.winfo_children():
-            widget.destroy()
+        for item_id in self.birthdays_table.get_children():
+            self.birthdays_table.delete(item_id)
 
         if not rows:
-            empty = ctk.CTkLabel(self.birthdays_scroll, text=self.app.t("no_birthdays"), anchor="w")
-            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            self.birthdays_table.insert("", "end", iid="empty", values=(self.app.t("no_birthdays"), "", "", ""))
             return
 
-        for idx, item in enumerate(rows):
+        for item in rows:
             contact = item["contact"]
-            phone = self.app.service.get_contact_phone_display(contact) or "-"
-            text = (
-                f"{self.app.service.get_contact_display_name(contact)}\n"
-                f"{self.app.t('next_birthday')}: {item['next_birthday']} | {self.app.t('days_left')}: {item['days_left']}\n"
-                f"{phone}"
+            self.birthdays_table.insert(
+                "",
+                "end",
+                iid=str(contact.id),
+                values=(
+                    contact.first_name or "-",
+                    contact.last_name or "-",
+                    contact.birthday or "-",
+                    self.app.service.get_contact_phone_display(contact) or "-",
+                ),
             )
-            button = ctk.CTkButton(
-                self.birthdays_scroll,
-                text=text,
-                anchor="w",                height=72,
-                corner_radius=self.app.ui_tokens.corner_radius,
-                command=lambda cid=contact.id: self.app.open_contact(cid),
-            )
-            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
+
+    def _open_selected_birthday_contact(self, _event=None) -> None:
+        selected = self.birthdays_table.selection()
+        if not selected:
+            return
+        row_id = selected[0]
+        if not row_id.isdigit():
+            return
+        self.app.open_contact(int(row_id))
 
     def _render_pinned_notes(self, notes) -> None:
         for widget in self.pinned_scroll.winfo_children():
@@ -171,7 +200,8 @@ class DashboardView(ctk.CTkFrame):
             button = ctk.CTkButton(
                 self.pinned_scroll,
                 text=f"{note.title}\n{self.app.t('updated_at')}: {note.updated_at}",
-                anchor="w",                height=62,
+                anchor="w",
+                height=62,
                 corner_radius=self.app.ui_tokens.corner_radius,
                 command=lambda nid=note.id: self.app.open_note(nid),
             )
@@ -197,7 +227,8 @@ class DashboardView(ctk.CTkFrame):
             button = ctk.CTkButton(
                 self.recent_scroll,
                 text=text,
-                anchor="w",                height=58,
+                anchor="w",
+                height=58,
                 corner_radius=self.app.ui_tokens.corner_radius,
                 command=command,
             )

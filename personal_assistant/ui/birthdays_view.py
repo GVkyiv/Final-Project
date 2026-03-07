@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import tkinter as tk
+from tkinter import ttk
 
 import customtkinter as ctk
 
@@ -43,15 +44,40 @@ class BirthdaysView(ctk.CTkFrame):
         self.list_title = ctk.CTkLabel(self.list_panel, font=("Segoe UI Semibold", 16), anchor="w")
         self.list_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
 
-        self.list_scroll = ctk.CTkScrollableFrame(self.list_panel, corner_radius=self.app.ui_tokens.corner_radius)
-        self.list_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        self.list_scroll.grid_columnconfigure(0, weight=1)
+        self.table_frame = ctk.CTkFrame(self.list_panel, fg_color="transparent")
+        self.table_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.table_frame.grid_rowconfigure(0, weight=1)
+        self.table_frame.grid_columnconfigure(0, weight=1)
+
+        self.table = ttk.Treeview(
+            self.table_frame,
+            columns=("first_name", "last_name", "birthday", "days_left", "phone"),
+            show="headings",
+            selectmode="browse",
+        )
+        self.table.grid(row=0, column=0, sticky="nsew")
+        self.table.column("first_name", width=150, anchor="w", stretch=True)
+        self.table.column("last_name", width=150, anchor="w", stretch=True)
+        self.table.column("birthday", width=120, anchor="center", stretch=False)
+        self.table.column("days_left", width=90, anchor="center", stretch=False)
+        self.table.column("phone", width=180, anchor="w", stretch=True)
+        self.table.bind("<Double-1>", self._open_selected_contact)
+
+        self.table_scrollbar = ctk.CTkScrollbar(self.table_frame, orientation="vertical", command=self.table.yview)
+        self.table_scrollbar.grid(row=0, column=1, sticky="ns", padx=(6, 0))
+        self.table.configure(yscrollcommand=self.table_scrollbar.set)
 
     def apply_translations(self) -> None:
         t = self.app.t
         self.days_label.configure(text=t("days_ahead"))
         self.search_button.configure(text=t("search"))
         self.list_title.configure(text=t("upcoming_birthdays"))
+
+        self.table.heading("first_name", text=t("first_name"))
+        self.table.heading("last_name", text=t("last_name"))
+        self.table.heading("birthday", text=t("birthday"))
+        self.table.heading("days_left", text=t("days_left"))
+        self.table.heading("phone", text=t("phone"))
 
     def refresh(self) -> None:
         try:
@@ -61,26 +87,34 @@ class BirthdaysView(ctk.CTkFrame):
             dialogs.show_error(self.app.t("error"), str(exc))
             return
 
-        for widget in self.list_scroll.winfo_children():
-            widget.destroy()
+        for item_id in self.table.get_children():
+            self.table.delete(item_id)
 
         if not rows:
-            empty = ctk.CTkLabel(self.list_scroll, text=self.app.t("no_birthdays"), anchor="w")
-            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            self.table.insert("", "end", iid="empty", values=(self.app.t("no_birthdays"), "", "", "", ""))
             return
 
-        for idx, row in enumerate(rows):
+        for row in rows:
             contact = row["contact"]
-            button = ctk.CTkButton(
-                self.list_scroll,
-                text=(
-                    f"{self.app.service.get_contact_display_name(contact)}\n"
-                    f"{self.app.t('next_birthday')}: {row['next_birthday']} | {self.app.t('days_left')}: {row['days_left']}\n"
-                    f"{self.app.service.get_contact_phone_display(contact) or '-'}"
+            self.table.insert(
+                "",
+                "end",
+                iid=str(contact.id),
+                values=(
+                    contact.first_name or "-",
+                    contact.last_name or "-",
+                    contact.birthday or "-",
+                    str(row["days_left"]),
+                    self.app.service.get_contact_phone_display(contact) or "-",
                 ),
-                anchor="w",                height=72,
-                corner_radius=self.app.ui_tokens.corner_radius,
-                command=lambda cid=contact.id: self.app.open_contact(cid),
             )
-            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
+
+    def _open_selected_contact(self, _event=None) -> None:
+        selected = self.table.selection()
+        if not selected:
+            return
+        row_id = selected[0]
+        if not row_id.isdigit():
+            return
+        self.app.open_contact(int(row_id))
 

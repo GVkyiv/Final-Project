@@ -82,7 +82,7 @@ class AssistantCLI(cmd.Cmd):
     def _format_contact(contact: Contact) -> str:
         return (
             f"ID: {contact.id} | First name: {contact.first_name or '-'} | "
-            f"Nickname: {contact.nickname or '-'} | Last name: {contact.last_name or '-'} | "
+            f"Last name: {contact.last_name or '-'} | "
             f"Phone: {contact.formatted_phone or '-'} | Email: {contact.email or '-'} | "
             f"Country: {contact.country or '-'} | Birthday: {contact.birthday or '-'} | "
             f"Favorite: {'yes' if contact.favorite else 'no'}"
@@ -102,14 +102,14 @@ class AssistantCLI(cmd.Cmd):
         print(self.service.get_data_path())
 
     def do_add_contact(self, arg: str) -> None:
-        """add-contact [--first-name "John"] [--name "John"] [--nickname "Johnny"] [--last-name "Doe"] [--country "Ireland"] [--country-code "+353"] [--phone-number "871234567"] [--phone "+353 871234567"] [--email x@y.com] [--address "..."] [--birthday DD/MM/YYYY] [--comment "..."] [--favorite]"""
+        """add-contact [--first-name "John"] [--name "John"] [--last-name "Doe"] [--country "Ireland"] [--phone-number "+353 871234567"] [--phone "+353 871234567"] [--email x@y.com] [--address "..."] [--birthday DD/MM/YYYY] [--comment "..."] [--favorite]"""
         parser = argparse.ArgumentParser(prog="add-contact", add_help=False)
         parser.add_argument("--first-name")
         parser.add_argument("--name")  # legacy alias
-        parser.add_argument("--nickname", default="")
+        parser.add_argument("--nickname", default="", help=argparse.SUPPRESS)  # legacy ignored
         parser.add_argument("--last-name", default="")
         parser.add_argument("--country", default="")
-        parser.add_argument("--country-code")
+        parser.add_argument("--country-code", help=argparse.SUPPRESS)  # legacy alias for phone prefix
         parser.add_argument("--phone-number")
         parser.add_argument("--phone", action="append", default=[])
         parser.add_argument("--email")
@@ -125,7 +125,6 @@ class AssistantCLI(cmd.Cmd):
 
             contact = self.service.add_contact(
                 first_name=first_name,
-                nickname=args.nickname,
                 last_name=args.last_name,
                 country=args.country,
                 country_phone_code=args.country_code or "",

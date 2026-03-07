@@ -1,10 +1,12 @@
 ﻿from __future__ import annotations
 
 import tkinter as tk
+from datetime import datetime
+from tkinter import ttk
 
 import customtkinter as ctk
 
-from personal_assistant.app.utils import split_csv
+from personal_assistant.app.utils import format_date, parse_date_flexible, split_csv
 from . import dialogs
 
 
@@ -31,8 +33,7 @@ class NotesView(ctk.CTkFrame):
         self.sort_value = "updated"
         self._filter_map: dict[str, str] = {}
         self._sort_map: dict[str, str] = {}
-
-        self._note_buttons: dict[int, ctk.CTkButton] = {}
+        self._syncing_table_selection = False
 
         self.grid_columnconfigure(0, weight=3)
         self.grid_columnconfigure(1, weight=2)
@@ -83,9 +84,28 @@ class NotesView(ctk.CTkFrame):
         self.list_title = ctk.CTkLabel(self.list_panel, font=("Segoe UI Semibold", 16), anchor="w")
         self.list_title.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 4))
 
-        self.list_scroll = ctk.CTkScrollableFrame(self.list_panel, corner_radius=self.app.ui_tokens.corner_radius)
-        self.list_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        self.list_scroll.grid_columnconfigure(0, weight=1)
+        self.table_frame = ctk.CTkFrame(self.list_panel, fg_color="transparent")
+        self.table_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.table_frame.grid_rowconfigure(0, weight=1)
+        self.table_frame.grid_columnconfigure(0, weight=1)
+
+        self.table = ttk.Treeview(
+            self.table_frame,
+            columns=("title", "content", "tags", "created_date"),
+            show="headings",
+            selectmode="browse",
+        )
+        self.table.grid(row=0, column=0, sticky="nsew")
+        self.table.column("title", width=180, anchor="w", stretch=True)
+        self.table.column("content", width=320, anchor="w", stretch=True)
+        self.table.column("tags", width=180, anchor="w", stretch=True)
+        self.table.column("created_date", width=130, anchor="center", stretch=False)
+        self.table.bind("<<TreeviewSelect>>", self._on_table_select)
+        self.table.bind("<Double-1>", self._on_table_open)
+
+        self.table_scrollbar = ctk.CTkScrollbar(self.table_frame, orientation="vertical", command=self.table.yview)
+        self.table_scrollbar.grid(row=0, column=1, sticky="ns", padx=(6, 0))
+        self.table.configure(yscrollcommand=self.table_scrollbar.set)
 
         self.form = ctk.CTkFrame(self, corner_radius=self.app.ui_tokens.corner_radius)
         self.form.grid(row=1, column=1, sticky="nsew", padx=(0, pad), pady=(0, pad))
@@ -141,10 +161,10 @@ class NotesView(ctk.CTkFrame):
         for idx in range(3):
             self.button_row.grid_columnconfigure(idx, weight=1)
 
-        self.add_button = ctk.CTkButton(self.button_row, command=self.add_note)
+        self.add_button = ctk.CTkButton(self.button_row, command=self.add_note_and_new)
         self.add_button.grid(row=0, column=0, padx=4, pady=4, sticky="ew")
-        self.update_button = ctk.CTkButton(self.button_row, command=self.update_note)
-        self.update_button.grid(row=0, column=1, padx=4, pady=4, sticky="ew")
+        self.save_button = ctk.CTkButton(self.button_row, command=self.save_note)
+        self.save_button.grid(row=0, column=1, padx=4, pady=4, sticky="ew")
         self.delete_button = ctk.CTkButton(self.button_row, command=self.delete_note)
         self.delete_button.grid(row=0, column=2, padx=4, pady=4, sticky="ew")
 
@@ -152,8 +172,29 @@ class NotesView(ctk.CTkFrame):
         self.toggle_pinned_button.grid(row=1, column=0, padx=4, pady=4, sticky="ew")
         self.toggle_favorite_button = ctk.CTkButton(self.button_row, command=self.toggle_favorite)
         self.toggle_favorite_button.grid(row=1, column=1, padx=4, pady=4, sticky="ew")
-        self.clear_button = ctk.CTkButton(self.button_row, command=self.clear_form)
+        self.clear_button = ctk.CTkButton(self.button_row, command=self.start_add_note)
         self.clear_button.grid(row=1, column=2, padx=4, pady=4, sticky="ew")
+
+    @staticmethod
+    def _format_date_only(raw: str) -> str:
+        prepared = str(raw or "").strip()
+        if not prepared:
+            return ""
+        try:
+            return datetime.fromisoformat(prepared).strftime("%d/%m/%Y")
+        except ValueError:
+            pass
+        try:
+            return format_date(parse_date_flexible(prepared))
+        except ValueError:
+            return prepared
+
+    @staticmethod
+    def _content_preview(raw: str, limit: int = 90) -> str:
+        preview = raw.replace("\n", " ").strip()
+        if len(preview) <= limit:
+            return preview
+        return f"{preview[:limit]}..."
 
     def apply_translations(self) -> None:
         t = self.app.t
@@ -165,6 +206,11 @@ class NotesView(ctk.CTkFrame):
         self.reset_button.configure(text=t("reset"))
 
         self.list_title.configure(text=t("notes_list"))
+        self.table.heading("title", text=t("title"))
+        self.table.heading("content", text=t("content"))
+        self.table.heading("tags", text=t("tags"))
+        self.table.heading("created_date", text=t("created_date"))
+
         self.form_title.configure(text=t("note_form"))
         self.title_label.configure(text=t("title"))
         self.content_label.configure(text=t("content"))
@@ -176,7 +222,7 @@ class NotesView(ctk.CTkFrame):
         self.updated_at_label.configure(text=t("updated_at"))
 
         self.add_button.configure(text=t("add_note"))
-        self.update_button.configure(text=t("update_note"))
+        self.save_button.configure(text=t("save"))
         self.delete_button.configure(text=t("delete"))
         self.toggle_pinned_button.configure(text=t("toggle_pinned"))
         self.toggle_favorite_button.configure(text=t("toggle_favorite"))
@@ -212,59 +258,58 @@ class NotesView(ctk.CTkFrame):
             sort_by=self.sort_value,
         )
 
-        for widget in self.list_scroll.winfo_children():
-            widget.destroy()
-        self._note_buttons.clear()
+        for item_id in self.table.get_children():
+            self.table.delete(item_id)
 
         if not notes:
-            empty = ctk.CTkLabel(self.list_scroll, text=self.app.t("no_notes"), anchor="w")
-            empty.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
+            self.table.insert("", "end", iid="empty", values=(self.app.t("no_notes"), "", "", ""))
             return
 
-        for idx, note in enumerate(notes):
-            preview = note.content.replace("\n", " ").strip()
-            if len(preview) > 70:
-                preview = f"{preview[:70]}..."
-
-            markers = []
-            if note.pinned:
-                markers.append("[P]")
-            if note.favorite:
-                markers.append("[F]")
-            marker_text = f" {' '.join(markers)}" if markers else ""
-
-            tags = ", ".join(note.tags) if note.tags else "-"
-            footer = f"{self.app.t('created_at')}: {note.created_at} | {tags}"
-
-            button = ctk.CTkButton(
-                self.list_scroll,
-                text=f"{note.title}{marker_text}\n{preview}\n{footer}",
-                anchor="w",                height=78,
-                corner_radius=self.app.ui_tokens.corner_radius,
-                command=lambda nid=note.id: self.select_note(nid),
+        for note in notes:
+            self.table.insert(
+                "",
+                "end",
+                iid=str(note.id),
+                values=(
+                    note.title,
+                    self._content_preview(note.content),
+                    ", ".join(note.tags) if note.tags else "-",
+                    self._format_date_only(note.created_at),
+                ),
             )
-            button.grid(row=idx, column=0, sticky="ew", padx=6, pady=4)
-            self._note_buttons[note.id] = button
-        if self.selected_note_id in self._note_buttons:
-            self._apply_note_selection_style()
-            self._fill_form(self.selected_note_id)
-        else:
-            self._apply_note_selection_style()
 
-    def _apply_note_selection_style(self) -> None:
-        for note_id, button in self._note_buttons.items():
-            if note_id == self.selected_note_id:
-                button.configure(
-                    fg_color=("#2E7EC7", "#1F6AA5"),
-                    hover_color=("#2A6EAF", "#17517E"),
-                    text_color=("#FFFFFF", "#FFFFFF"),
-                )
-            else:
-                button.configure(
-                    fg_color=("#E6EAF0", "#29323D"),
-                    hover_color=("#D9E0E9", "#313C4A"),
-                    text_color=("#111111", "#F0F0F0"),
-                )
+        if self.selected_note_id is not None:
+            selected_iid = str(self.selected_note_id)
+            if selected_iid in self.table.get_children():
+                self._set_table_selection(selected_iid)
+
+    def _set_table_selection(self, row_id: str) -> None:
+        self._syncing_table_selection = True
+        try:
+            self.table.selection_set(row_id)
+            self.table.focus(row_id)
+        finally:
+            self._syncing_table_selection = False
+
+    def _on_table_select(self, _event=None) -> None:
+        if self._syncing_table_selection:
+            return
+        selected = self.table.selection()
+        if not selected:
+            return
+        row_id = selected[0]
+        if not row_id.isdigit():
+            return
+        self._fill_form(int(row_id))
+
+    def _on_table_open(self, _event=None) -> None:
+        selected = self.table.selection()
+        if not selected:
+            return
+        row_id = selected[0]
+        if not row_id.isdigit():
+            return
+        self._fill_form(int(row_id))
 
     def _on_filter_changed(self, _value: str | None = None) -> None:
         self.filter_value = self._filter_map.get(self.filter_var.get(), "all")
@@ -284,17 +329,21 @@ class NotesView(ctk.CTkFrame):
 
     def _fill_form(self, note_id: int) -> None:
         note = self.app.service.get_note(note_id)
+        self.selected_note_id = note.id
+
         self.title_var.set(note.title)
         self.tags_var.set(", ".join(note.tags))
         self.color_label_var.set(note.color_label)
         self.pinned_var.set(note.pinned)
         self.favorite_var.set(note.favorite)
-        self.created_at_var.set(note.created_at)
-        self.updated_at_var.set(note.updated_at)
+        self.created_at_var.set(self._format_date_only(note.created_at))
+        self.updated_at_var.set(self._format_date_only(note.updated_at))
         self.content_text.delete("1.0", "end")
         self.content_text.insert("1.0", note.content)
 
-    def clear_form(self) -> None:
+
+
+    def start_add_note(self) -> None:
         self.selected_note_id = None
         self.title_var.set("")
         self.tags_var.set("")
@@ -304,7 +353,8 @@ class NotesView(ctk.CTkFrame):
         self.created_at_var.set("")
         self.updated_at_var.set("")
         self.content_text.delete("1.0", "end")
-        self._apply_note_selection_style()
+        self.table.selection_remove(self.table.selection())
+        self.title_entry.focus_set()
 
     def _collect_form(self) -> dict:
         return {
@@ -316,26 +366,70 @@ class NotesView(ctk.CTkFrame):
             "color_label": self.color_label_var.get(),
         }
 
-    def add_note(self) -> None:
+    @staticmethod
+    def _normalize_tags_for_compare(tags: list[str]) -> list[str]:
+        return sorted({item.strip().lower() for item in tags if item and item.strip()})
+
+    def _payload_has_note_data(self, payload: dict) -> bool:
+        return any(
+            [
+                payload["title"],
+                payload["content"],
+                payload["tags"],
+                payload["pinned"],
+                payload["favorite"],
+                (payload["color_label"] or "default") != "default",
+            ]
+        )
+
+    def _payload_differs_note(self, payload: dict, note) -> bool:
+        if payload["title"] != note.title:
+            return True
+        if payload["content"] != note.content:
+            return True
+        if self._normalize_tags_for_compare(payload["tags"]) != self._normalize_tags_for_compare(note.tags):
+            return True
+        if bool(payload["pinned"]) != bool(note.pinned):
+            return True
+        if bool(payload["favorite"]) != bool(note.favorite):
+            return True
+        if (payload["color_label"] or "default") != (note.color_label or "default"):
+            return True
+        return False
+
+    def _save_current_note_if_needed(self):
+        payload = self._collect_form()
+
+        if self.selected_note_id is None:
+            if not self._payload_has_note_data(payload):
+                return None
+            return self.app.service.add_note(**payload)
+
+        note = self.app.service.get_note(self.selected_note_id)
+        if not self._payload_differs_note(payload, note):
+            return None
+        return self.app.service.update_note(note_id=self.selected_note_id, **payload)
+
+    def add_note_and_new(self) -> None:
         try:
-            payload = self._collect_form()
-            note = self.app.service.add_note(**payload)
-            self.refresh()
-            self.select_note(note.id)
-            self.app.notify_status(f"{self.app.t('add_note')}: {note.title}")
+            note = self._save_current_note_if_needed()
+            if note is not None:
+                self.app.notify_status(f"{self.app.t('save')}: {note.title}")
+            self.start_add_note()
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
 
-    def update_note(self) -> None:
-        if self.selected_note_id is None:
-            dialogs.show_info(self.app.t("info"), self.app.t("select_note_first"))
-            return
+    def save_note(self) -> None:
         try:
             payload = self._collect_form()
-            note = self.app.service.update_note(note_id=self.selected_note_id, **payload)
+            if self.selected_note_id is None:
+                note = self.app.service.add_note(**payload)
+            else:
+                note = self.app.service.update_note(note_id=self.selected_note_id, **payload)
+
             self.refresh()
             self.select_note(note.id)
-            self.app.notify_status(f"{self.app.t('update_note')}: {note.title}")
+            self.app.notify_status(f"{self.app.t('save')}: {note.title}")
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
 
@@ -347,7 +441,7 @@ class NotesView(ctk.CTkFrame):
             return
         try:
             self.app.service.delete_note(self.selected_note_id)
-            self.clear_form()
+            self.start_add_note()
             self.refresh()
         except Exception as exc:  # pragma: no cover - GUI runtime
             dialogs.show_error(self.app.t("error"), str(exc))
@@ -370,12 +464,12 @@ class NotesView(ctk.CTkFrame):
 
     def select_note(self, note_id: int) -> None:
         self.selected_note_id = note_id
-        if note_id not in self._note_buttons:
+        selected_iid = str(note_id)
+        if selected_iid not in self.table.get_children():
             self.refresh()
-            if note_id not in self._note_buttons:
+            if selected_iid not in self.table.get_children():
                 return
-        self._apply_note_selection_style()
+        self._set_table_selection(selected_iid)
         self._fill_form(note_id)
-        self._note_buttons[note_id].focus_set()
 
 

@@ -12,7 +12,7 @@ def _split_legacy_phone(raw_phone: str) -> Tuple[str, str]:
     if not prepared:
         return "", ""
 
-    match = re.match(r"^(\+\d{1,4})(?:[\s\-]+)(.*)$", prepared)
+    match = re.match(r"^(\+\d{1,4})(?:[\s\-]+)?(.*)$", prepared)
     if match:
         code = match.group(1).strip()
         number_raw = match.group(2).strip()
@@ -24,14 +24,20 @@ def _split_legacy_phone(raw_phone: str) -> Tuple[str, str]:
     return code, normalized_number
 
 
+def _compose_phone(code: str, number: str) -> str:
+    prepared_code = str(code or "").strip()
+    prepared_number = re.sub(r"[^0-9]", "", str(number or ""))
+    if prepared_code and prepared_number:
+        return f"{prepared_code} {prepared_number}"
+    return prepared_code or prepared_number
+
+
 @dataclass
 class Contact:
     id: int
     first_name: str
-    nickname: str = ""
     last_name: str = ""
     country: str = ""
-    country_phone_code: str = ""
     phone_number: str = ""
     email: str | None = None
     address: str | None = None
@@ -43,16 +49,12 @@ class Contact:
 
     @property
     def display_name(self) -> str:
-        parts = [self.first_name.strip(), self.nickname.strip(), self.last_name.strip()]
+        parts = [self.first_name.strip(), self.last_name.strip()]
         return " ".join(part for part in parts if part)
 
     @property
     def formatted_phone(self) -> str:
-        code = self.country_phone_code.strip()
-        number = self.phone_number.strip()
-        if code and number:
-            return f"{code} {number}"
-        return code or number
+        return self.phone_number.strip()
 
     # Legacy compatibility for old code paths that still reference contact.name / contact.phones.
     @property
@@ -70,12 +72,10 @@ class Contact:
     @phones.setter
     def phones(self, values: List[str]) -> None:
         if not values:
-            self.country_phone_code = ""
             self.phone_number = ""
             return
         code, number = _split_legacy_phone(values[0])
-        self.country_phone_code = code
-        self.phone_number = number
+        self.phone_number = _compose_phone(code, number)
 
     @classmethod
     def from_dict(cls, raw: Dict[str, object], fallback_id: int) -> "Contact":
@@ -85,11 +85,13 @@ class Contact:
         if not first_name:
             first_name = text_or_none(raw.get("name")) or f"Contact {fallback_id}"
 
-        nickname = text_or_none(raw.get("nickname")) or ""
+        # Legacy compatibility: old records may contain nickname, but GUI/model no longer use it.
+        _ = text_or_none(raw.get("nickname"))
+
         last_name = text_or_none(raw.get("last_name")) or ""
         country = text_or_none(raw.get("country")) or ""
-        country_phone_code = text_or_none(raw.get("country_phone_code")) or ""
         phone_number = text_or_none(raw.get("phone_number")) or ""
+        legacy_code = text_or_none(raw.get("country_phone_code")) or ""
 
         if not phone_number:
             legacy_phones = ensure_list_of_strings(raw.get("phones"))
@@ -99,15 +101,15 @@ class Contact:
 
             if legacy_phones:
                 code, number = _split_legacy_phone(legacy_phones[0])
-                if not country_phone_code:
-                    country_phone_code = code
-                phone_number = number
-
-        if phone_number.startswith("+") and not country_phone_code:
-            code, number = _split_legacy_phone(phone_number)
-            if code:
-                country_phone_code = code
-                phone_number = number
+                phone_number = _compose_phone(code, number)
+        else:
+            if phone_number.startswith("+"):
+                code, number = _split_legacy_phone(phone_number)
+                phone_number = _compose_phone(code, number)
+            elif legacy_code:
+                phone_number = _compose_phone(legacy_code, phone_number)
+            else:
+                phone_number = re.sub(r"[^0-9]", "", phone_number)
 
         birthday_raw = text_or_none(raw.get("birthday"))
         try:
@@ -118,10 +120,8 @@ class Contact:
         return cls(
             id=int(raw.get("id") or fallback_id),
             first_name=first_name,
-            nickname=nickname,
             last_name=last_name,
             country=country,
-            country_phone_code=country_phone_code,
             phone_number=phone_number,
             email=text_or_none(raw.get("email")),
             address=text_or_none(raw.get("address")),
@@ -256,7 +256,6 @@ class AppData:
                     key=lambda item: (
                         item.first_name.lower(),
                         item.last_name.lower(),
-                        item.nickname.lower(),
                         item.id,
                     ),
                 )
@@ -265,6 +264,4 @@ class AppData:
             "next_contact_id": self.next_contact_id,
             "next_note_id": self.next_note_id,
         }
-
-
 

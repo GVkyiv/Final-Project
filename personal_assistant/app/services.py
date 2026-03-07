@@ -10,7 +10,6 @@ from .storage import JsonStorage
 from .utils import format_date, next_birthday_date, normalize_name, normalize_tags, now_iso, parse_date_flexible
 from .validators import (
     validate_birthday,
-    validate_country_phone_code,
     validate_email,
     validate_phone,
     validate_phone_number,
@@ -97,7 +96,7 @@ class PersonalAssistantService:
         if not prepared:
             return "", ""
 
-        match = re.match(r"^(\+\d{1,4})(?:[\s\-]+)(.*)$", prepared)
+        match = re.match(r"^(\+\d{1,4})(?:[\s\-]+)?(.*)$", prepared)
         if match:
             code = match.group(1).strip()
             number = re.sub(r"[^0-9]", "", match.group(2))
@@ -106,21 +105,27 @@ class PersonalAssistantService:
         return "", re.sub(r"[^0-9]", "", prepared)
 
     @staticmethod
-    def _contact_identity_key(first_name: str, nickname: str, last_name: str) -> str:
+    def _compose_phone(code: str, number: str) -> str:
+        prepared_code = str(code or "").strip()
+        prepared_number = re.sub(r"[^0-9]", "", str(number or ""))
+        if prepared_code and prepared_number:
+            return f"{prepared_code} {prepared_number}"
+        return prepared_code or prepared_number
+
+    @staticmethod
+    def _contact_identity_key(first_name: str, last_name: str) -> str:
         return "|".join(
             [
                 normalize_name(first_name),
-                normalize_name(nickname),
                 normalize_name(last_name),
             ]
         )
 
     @staticmethod
-    def _contact_sort_key(contact: Contact) -> Tuple[str, str, str, int]:
+    def _contact_sort_key(contact: Contact) -> Tuple[str, str, int]:
         return (
             contact.first_name.lower(),
             contact.last_name.lower(),
-            contact.nickname.lower(),
             contact.id,
         )
 
@@ -183,30 +188,67 @@ class PersonalAssistantService:
         canonical = self.country_from_display(country)
         return COUNTRY_PHONE_CODES.get(canonical, "")
 
+    def apply_country_code_to_phone(self, country: str, phone_value: str) -> str:
+        canonical = self.country_from_display(country.strip())
+        code = self.get_country_phone_code(canonical)
+        prepared = str(phone_value or "").strip()
+        if not code:
+            return prepared
+        if not prepared:
+            return f"{code} "
+
+        if prepared.startswith("+"):
+            existing_code, number = self._split_phone_value(prepared)
+            if existing_code == code:
+                return self._compose_phone(existing_code, number)
+            return prepared
+
+        digits = re.sub(r"[^0-9]", "", prepared)
+        if not digits:
+            return f"{code} "
+
+        code_digits = code.lstrip("+")
+        if digits.startswith(code_digits):
+            digits = digits[len(code_digits):]
+        return self._compose_phone(code, digits)
+
+    def _normalize_phone_for_storage(self, country: str, raw_phone: str) -> str:
+        prepared_phone = str(raw_phone or "").strip()
+        if not prepared_phone:
+            return ""
+
+        canonical_country = self.country_from_display(country.strip()) if country else ""
+        if prepared_phone.startswith("+"):
+            return validate_phone(prepared_phone)
+
+        normalized_digits = validate_phone_number(prepared_phone)
+        code = self.get_country_phone_code(canonical_country) if canonical_country else ""
+        if code:
+            return validate_phone(self._compose_phone(code, normalized_digits))
+        return normalized_digits
+
     def get_contact_display_name(self, contact: Contact) -> str:
-        parts = [contact.first_name.strip(), contact.nickname.strip(), contact.last_name.strip()]
+        parts = [contact.first_name.strip(), contact.last_name.strip()]
         full = " ".join(part for part in parts if part)
         return full or f"Contact {contact.id}"
 
     def get_contact_phone_display(self, contact: Contact) -> str:
-        code = contact.country_phone_code.strip()
-        number = contact.phone_number.strip()
-        if code and number:
-            return f"{code} {number}"
-        return code or number
+        return contact.phone_number.strip()
 
-    def _extract_from_legacy_phones(self, phones: Optional[List[str]]) -> Tuple[str, str]:
+    def _extract_from_legacy_phones(self, phones: Optional[List[str]]) -> str:
         if not phones:
-            return "", ""
+            return ""
         for raw_phone in phones:
             prepared = str(raw_phone or "").strip()
             if not prepared:
                 continue
             normalized = validate_phone(prepared)
-            code, number = self._split_phone_value(normalized)
-            if number or code:
-                return code, number
-        return "", ""
+            if normalized:
+                code, number = self._split_phone_value(normalized)
+                if code or number:
+                    return self._compose_phone(code, number)
+                return normalized
+        return ""
 
     def list_contacts(self, query: str = "", filter_by: str = "all", sort_by: str = "name") -> List[Contact]:
         query_l = query.strip().lower()
@@ -217,17 +259,12 @@ class PersonalAssistantService:
             for contact in contacts:
                 haystack = [
                     contact.first_name.lower(),
-                    contact.nickname.lower(),
                     contact.last_name.lower(),
-                    (contact.email or "").lower(),
-                    (contact.address or "").lower(),
                     contact.country.lower(),
                     self.country_to_display(contact.country, "en").lower(),
                     self.country_to_display(contact.country, "uk").lower(),
-                    contact.country_phone_code.lower(),
                     contact.phone_number.lower(),
-                    self.get_contact_phone_display(contact).lower(),
-                    contact.comment.lower(),
+                    (contact.email or "").lower(),
                 ]
                 if any(query_l in part for part in haystack):
                     filtered.append(contact)
@@ -254,10 +291,8 @@ class PersonalAssistantService:
     def add_contact(
         self,
         first_name: str = "",
-        nickname: str = "",
         last_name: str = "",
         country: str = "",
-        country_phone_code: str = "",
         phone_number: str = "",
         email: Optional[str] = None,
         address: Optional[str] = None,
@@ -266,52 +301,40 @@ class PersonalAssistantService:
         favorite: bool = False,
         name: Optional[str] = None,
         phones: Optional[List[str]] = None,
+        nickname: str = "",  # legacy ignored
+        country_phone_code: str = "",  # legacy supported as source for phone_number
     ) -> Contact:
         # Legacy compatibility: map old name/phones fields when called from older CLI code.
         if not first_name and name:
             first_name = name
 
-        legacy_code, legacy_number = self._extract_from_legacy_phones(phones)
-        if not country_phone_code and legacy_code:
-            country_phone_code = legacy_code
-        if not phone_number and legacy_number:
-            phone_number = legacy_number
+        legacy_phone = self._extract_from_legacy_phones(phones)
+        prepared_phone_input = phone_number.strip()
+        if not prepared_phone_input and legacy_phone:
+            prepared_phone_input = legacy_phone
+        if country_phone_code.strip() and prepared_phone_input and not prepared_phone_input.startswith("+"):
+            prepared_phone_input = self._compose_phone(country_phone_code.strip(), prepared_phone_input)
 
         prepared_first_name = validate_required(first_name, "First name")
-        prepared_nickname = nickname.strip()
         prepared_last_name = last_name.strip()
         prepared_country = self.country_from_display(country.strip())
-
-        prepared_country_phone_code = country_phone_code.strip()
-        if prepared_country and not prepared_country_phone_code:
-            prepared_country_phone_code = self.get_country_phone_code(prepared_country)
-        if prepared_country_phone_code:
-            prepared_country_phone_code = validate_country_phone_code(prepared_country_phone_code)
-
-        prepared_phone_number = phone_number.strip()
-        if prepared_phone_number:
-            prepared_phone_number = validate_phone_number(prepared_phone_number)
+        prepared_phone_number = self._normalize_phone_for_storage(prepared_country, prepared_phone_input) if prepared_phone_input else ""
 
         prepared_email = validate_email(email) if email else None
         prepared_birthday = validate_birthday(birthday) if birthday else None
         prepared_address = address.strip() if address else None
         prepared_comment = comment.strip()
 
-        key = self._contact_identity_key(prepared_first_name, prepared_nickname, prepared_last_name)
-        if any(
-            self._contact_identity_key(contact.first_name, contact.nickname, contact.last_name) == key
-            for contact in self.data.contacts
-        ):
+        key = self._contact_identity_key(prepared_first_name, prepared_last_name)
+        if any(self._contact_identity_key(contact.first_name, contact.last_name) == key for contact in self.data.contacts):
             raise ValueError(f"Contact already exists: {prepared_first_name}")
 
         stamp = now_iso()
         contact = Contact(
             id=self.data.next_contact_id,
             first_name=prepared_first_name,
-            nickname=prepared_nickname,
             last_name=prepared_last_name,
             country=prepared_country,
-            country_phone_code=prepared_country_phone_code,
             phone_number=prepared_phone_number,
             email=prepared_email,
             address=prepared_address,
@@ -330,10 +353,8 @@ class PersonalAssistantService:
         self,
         contact_id: int,
         first_name: str = "",
-        nickname: str = "",
         last_name: str = "",
         country: str = "",
-        country_phone_code: str = "",
         phone_number: str = "",
         email: Optional[str] = None,
         address: Optional[str] = None,
@@ -342,50 +363,40 @@ class PersonalAssistantService:
         favorite: bool = False,
         name: Optional[str] = None,
         phones: Optional[List[str]] = None,
+        nickname: str = "",  # legacy ignored
+        country_phone_code: str = "",  # legacy supported as source for phone_number
     ) -> Contact:
         index = self._contact_index(contact_id)
 
         if not first_name and name:
             first_name = name
 
-        legacy_code, legacy_number = self._extract_from_legacy_phones(phones)
-        if not country_phone_code and legacy_code:
-            country_phone_code = legacy_code
-        if not phone_number and legacy_number:
-            phone_number = legacy_number
+        legacy_phone = self._extract_from_legacy_phones(phones)
+        prepared_phone_input = phone_number.strip()
+        if not prepared_phone_input and legacy_phone:
+            prepared_phone_input = legacy_phone
+        if country_phone_code.strip() and prepared_phone_input and not prepared_phone_input.startswith("+"):
+            prepared_phone_input = self._compose_phone(country_phone_code.strip(), prepared_phone_input)
 
         prepared_first_name = validate_required(first_name, "First name")
-        prepared_nickname = nickname.strip()
         prepared_last_name = last_name.strip()
         prepared_country = self.country_from_display(country.strip())
-
-        prepared_country_phone_code = country_phone_code.strip()
-        if prepared_country and not prepared_country_phone_code:
-            prepared_country_phone_code = self.get_country_phone_code(prepared_country)
-        if prepared_country_phone_code:
-            prepared_country_phone_code = validate_country_phone_code(prepared_country_phone_code)
-
-        prepared_phone_number = phone_number.strip()
-        if prepared_phone_number:
-            prepared_phone_number = validate_phone_number(prepared_phone_number)
+        prepared_phone_number = self._normalize_phone_for_storage(prepared_country, prepared_phone_input) if prepared_phone_input else ""
 
         prepared_email = validate_email(email) if email else None
         prepared_birthday = validate_birthday(birthday) if birthday else None
 
-        key = self._contact_identity_key(prepared_first_name, prepared_nickname, prepared_last_name)
+        key = self._contact_identity_key(prepared_first_name, prepared_last_name)
         if any(
-            self._contact_identity_key(contact.first_name, contact.nickname, contact.last_name) == key
-            and contact.id != contact_id
+            self._contact_identity_key(contact.first_name, contact.last_name) == key and contact.id != contact_id
             for contact in self.data.contacts
         ):
             raise ValueError(f"Contact already exists: {prepared_first_name}")
 
         contact = self.data.contacts[index]
         contact.first_name = prepared_first_name
-        contact.nickname = prepared_nickname
         contact.last_name = prepared_last_name
         contact.country = prepared_country
-        contact.country_phone_code = prepared_country_phone_code
         contact.phone_number = prepared_phone_number
         contact.email = prepared_email
         contact.address = address.strip() if address else None
@@ -644,21 +655,17 @@ class PersonalAssistantService:
         elif set_comment is not None:
             comment = set_comment
 
-        phone_code = contact.country_phone_code
         phone_number = contact.phone_number
         phones_payload: Optional[List[str]] = None
         if add_phones or remove_phones:
-            phone_code = ""
             phone_number = ""
             phones_payload = phones
 
         return self.update_contact(
             contact_id=contact.id,
             first_name=new_name or contact.first_name,
-            nickname=contact.nickname,
             last_name=contact.last_name,
             country=contact.country,
-            country_phone_code=phone_code,
             phone_number=phone_number,
             phones=phones_payload,
             email=email,
@@ -744,11 +751,4 @@ class PersonalAssistantService:
 
     def get_data_folder(self) -> Path:
         return self.data_path.parent
-
-
-
-
-
-
-
 
